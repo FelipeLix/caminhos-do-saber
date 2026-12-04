@@ -22,6 +22,8 @@ import {
   paraISO,
   plural,
   vazio,
+  quantidadeComUnidade,
+  unidadeConcordada,
 } from "../ui.js";
 
 const PERIODOS = {
@@ -392,7 +394,7 @@ export async function telaDoacoes(conteudo, { params }) {
                 {},
                 el("span", { class: "qtd numero" }, numero(i.quantidade)),
                 el("span", { class: "nome" }, i.nome),
-                el("span", { class: "unidade" }, i.unidade),
+                el("span", { class: "unidade" }, unidadeConcordada(i.quantidade, i.unidade)),
               ),
             ),
           ),
@@ -489,7 +491,7 @@ export async function telaDoacoes(conteudo, { params }) {
                   {},
                   el("td", {}, i.nome),
                   el("td", {}, i.categoria),
-                  el("td", { class: "num" }, `${numero(i.quantidade)} ${i.unidade}`),
+                  el("td", { class: "num" }, quantidadeComUnidade(i.quantidade, i.unidade)),
                 ),
               ),
             ),

@@ -16,6 +16,7 @@ import {
   numero,
   plural,
   vazio,
+  quantidadeComUnidade,
 } from "../ui.js";
 
 // Registrar doação: formulário à esquerda e resumo em tempo real à direita
@@ -270,7 +271,7 @@ export async function telaNovaDoacao(conteudo, { params }) {
                     el(
                       "strong",
                       { class: "numero" },
-                      `${numero(i.quantidade || 0)} ${item.unidade}`,
+                      quantidadeComUnidade(i.quantidade || 0, item.unidade),
                     ),
                   );
                 }),
@@ -432,7 +433,7 @@ export async function telaNovaDoacao(conteudo, { params }) {
               "li",
               {},
               el("span", {}, item.nome),
-              el("strong", { class: "numero" }, `${numero(i.quantidade)} ${item.unidade}`),
+              el("strong", { class: "numero" }, quantidadeComUnidade(i.quantidade, item.unidade)),
             );
           }),
         ),
