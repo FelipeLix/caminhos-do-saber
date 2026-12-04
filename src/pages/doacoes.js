@@ -1,266 +1,602 @@
-import { listarDoacoes, listarDoadores, listarItens, registrarDoacao } from "../api.js";
-import { icone } from "../icones.js";
+import { listarDoacoes, listarItens } from "../api.js";
+import { totalMateriais } from "../dados.js";
+import { cabecalhoPagina } from "../layout.js";
+import { lerPreferencias, salvarPreferencia } from "../preferencias.js";
 import {
+  alerta,
+  baixarArquivo,
+  botao,
+  botaoLink,
+  campo,
+  carregando,
+  dataExtensa,
   el,
-  esconderMensagem,
-  estado,
   formatarData,
   hoje,
   ico,
-  mostrarMensagem,
+  iniciais,
+  normalizar,
+  notificar,
+  numero,
+  painelLateral,
+  paraISO,
   plural,
+  vazio,
 } from "../ui.js";
 
-// Tela: registrar doação com um ou mais materiais
-export async function telaNovaDoacao(app) {
-  app.innerHTML = `
-    <div class="titulo-tela">
-      <div>
-        <h1>Registrar doação</h1>
-        <p class="subtitulo">Informe quem doou, a data e os materiais recebidos.</p>
-      </div>
-    </div>
-    <form id="form-doacao" class="cartao formulario formulario-doacao" novalidate>
-      <div class="grade-2">
-        <label>
-          <span class="rotulo">Doador <span class="obrigatorio" aria-hidden="true">*</span></span>
-          <select name="id_doador" required>
-            <option value="">Carregando...</option>
-          </select>
-        </label>
-        <label>
-          <span class="rotulo">Data da doação <span class="obrigatorio" aria-hidden="true">*</span></span>
-          <input name="data_doacao" type="date" required />
-        </label>
-      </div>
-      <fieldset>
-        <legend>${icone("livro")} Materiais doados</legend>
-        <div id="linhas-itens" class="linhas-itens"></div>
-        <button type="button" id="adicionar-item" class="secundario">${icone("mais")} Adicionar material</button>
-      </fieldset>
-      <label>
-        <span class="rotulo">Observação <span class="opcional">(opcional)</span></span>
-        <textarea name="observacao" maxlength="255" rows="2" placeholder="Ex.: campanha de volta às aulas"></textarea>
-      </label>
-      <p id="msg" class="mensagem" role="status" hidden></p>
-      <div class="acoes">
-        <button type="submit">${icone("ok")} Registrar doação</button>
-        <a class="botao secundario" href="#/doacoes">Ver doações registradas</a>
-      </div>
-    </form>
-  `;
+const PERIODOS = {
+  todos: "Todo o período",
+  mes: "Este mês",
+  d30: "Últimos 30 dias",
+  d90: "Últimos 90 dias",
+  ano: "Este ano",
+  personalizado: "Personalizado...",
+};
 
-  const form = app.querySelector("#form-doacao");
-  const selectDoador = form.elements.id_doador;
-  const linhasItens = app.querySelector("#linhas-itens");
-  const botaoSalvar = form.querySelector('button[type="submit"]');
-  const botaoAdicionar = app.querySelector("#adicionar-item");
-  const msg = app.querySelector("#msg");
-  let catalogo = [];
+const ORDENS = {
+  recentes: {
+    rotulo: "Mais recentes",
+    comparar: (a, b) => b.data_doacao.localeCompare(a.data_doacao) || b.id_doacao - a.id_doacao,
+  },
+  antigas: {
+    rotulo: "Mais antigas",
+    comparar: (a, b) => a.data_doacao.localeCompare(b.data_doacao) || a.id_doacao - b.id_doacao,
+  },
+  materiais: {
+    rotulo: "Mais materiais",
+    comparar: (a, b) => totalMateriais(b) - totalMateriais(a),
+  },
+};
 
-  form.elements.data_doacao.value = hoje();
-  form.elements.data_doacao.max = hoje();
+// Intervalo [início, fim] em AAAA-MM-DD para o período escolhido
+function intervalo(periodo, de, ate) {
+  const agora = new Date();
+  const dias = (n) => paraISO(new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() - n));
+  switch (periodo) {
+    case "mes":
+      return [paraISO(new Date(agora.getFullYear(), agora.getMonth(), 1)), hoje()];
+    case "d30":
+      return [dias(29), hoje()];
+    case "d90":
+      return [dias(89), hoje()];
+    case "ano":
+      return [`${agora.getFullYear()}-01-01`, hoje()];
+    case "personalizado":
+      return [de || "0000-01-01", ate || "9999-12-31"];
+    default:
+      return ["0000-01-01", "9999-12-31"];
+  }
+}
 
-  // Cada linha tem um select com o catálogo, agrupado por categoria, e a quantidade
-  function adicionarLinha() {
-    const grupos = new Map();
-    for (const item of catalogo) {
-      if (!grupos.has(item.categoria)) {
-        grupos.set(item.categoria, el("optgroup", { label: item.categoria }));
-      }
-      grupos
-        .get(item.categoria)
-        .append(el("option", { value: item.id_item }, `${item.nome} (${item.unidade})`));
-    }
+export async function telaDoacoes(conteudo, { params }) {
+  const estado = {
+    busca: "",
+    periodo: "todos",
+    de: "",
+    ate: "",
+    categoria: "",
+    ordem: "recentes",
+    visao: lerPreferencias().visualizacaoDoacoes,
+  };
+  let doacoes = [];
+  let filtradas = [];
 
-    const linha = el(
-      "div",
-      { class: "linha-item" },
-      el(
-        "label",
-        {},
-        "Material",
-        el(
-          "select",
-          { required: "" },
-          el("option", { value: "" }, "Selecione o material"),
-          ...grupos.values(),
-        ),
-      ),
-      el(
-        "label",
-        { class: "qtd" },
-        "Quantidade",
-        el("input", { type: "number", min: "1", step: "1", value: "1", required: "" }),
-      ),
+  const busca = el("input", {
+    class: "entrada",
+    type: "search",
+    placeholder: "Buscar por doador, material ou observação",
+    "aria-label": "Buscar doações",
+  });
+  const periodo = el(
+    "select",
+    { class: "selecao", "aria-label": "Período" },
+    ...Object.entries(PERIODOS).map(([v, t]) => el("option", { value: v }, t)),
+  );
+  const categoria = el(
+    "select",
+    { class: "selecao", "aria-label": "Categoria" },
+    el("option", { value: "" }, "Todas as categorias"),
+  );
+  const ordem = el(
+    "select",
+    { class: "selecao", "aria-label": "Ordenar doações" },
+    ...Object.entries(ORDENS).map(([v, o]) => el("option", { value: v }, o.rotulo)),
+  );
+  const de = el("input", { class: "entrada", type: "date", max: hoje() });
+  const ate = el("input", { class: "entrada", type: "date", max: hoje() });
+  const intervaloPersonalizado = el(
+    "div",
+    { class: "intervalo-datas", hidden: true },
+    campo({ rotulo: "De", controle: de }),
+    campo({ rotulo: "Até", controle: ate }),
+  );
+  const limpar = botao("Limpar filtros", {
+    variante: "fantasma",
+    tamanho: "sm",
+    icone: "fechar",
+    hidden: true,
+  });
+  const visao = el("div", {
+    class: "segmentado",
+    role: "radiogroup",
+    "aria-label": "Forma de visualização",
+  });
+  for (const [chave, texto, icone] of [
+    ["lista", "Lista", "lista"],
+    ["cartoes", "Cartões", "grade"],
+  ]) {
+    visao.append(
       el(
         "button",
         {
           type: "button",
-          class: "secundario icone-so",
-          title: "Remover material",
-          "aria-label": "Remover material",
-          onclick: () => removerLinha(linha),
+          role: "radio",
+          "data-visao": chave,
+          "aria-checked": String(estado.visao === chave),
+          onclick: () => mudarVisao(chave),
         },
-        ico("lixeira"),
+        ico(icone),
+        el("span", {}, texto),
       ),
     );
-    linhasItens.append(linha);
   }
-
-  function removerLinha(linha) {
-    if (linhasItens.children.length === 1) {
-      mostrarMensagem(msg, "A doação precisa de pelo menos um material.", "erro");
-      return;
-    }
-    linha.remove();
-  }
-
-  botaoAdicionar.addEventListener("click", adicionarLinha);
-
-  // Confere o formulário antes de enviar (a API valida de novo)
-  function validar(doacao) {
-    if (!doacao.id_doador) return "Selecione o doador.";
-    if (!doacao.data_doacao) return "Informe a data da doação.";
-    if (doacao.data_doacao > hoje()) return "A data da doação não pode ser no futuro.";
-    if (doacao.itens.some((i) => !i.id_item)) return "Selecione o material de cada linha.";
-    if (doacao.itens.some((i) => !Number.isInteger(i.quantidade) || i.quantidade < 1)) {
-      return "A quantidade deve ser um número inteiro maior que zero.";
-    }
-    const ids = doacao.itens.map((i) => i.id_item);
-    if (new Set(ids).size !== ids.length) return "O mesmo material aparece mais de uma vez.";
-    return null;
-  }
-
-  form.addEventListener("submit", async (evento) => {
-    evento.preventDefault();
-    const linhas = [...linhasItens.querySelectorAll(".linha-item")];
-
-    // A API espera números inteiros: o valor dos campos é sempre texto, por isso o Number()
-    const doacao = {
-      id_doador: Number(form.elements.id_doador.value),
-      data_doacao: form.elements.data_doacao.value,
-      observacao: form.elements.observacao.value.trim(),
-      itens: linhas.map((linha) => ({
-        id_item: Number(linha.querySelector("select").value),
-        quantidade: Number(linha.querySelector("input").value),
-      })),
-    };
-    const erro = validar(doacao);
-    if (erro) {
-      mostrarMensagem(msg, erro, "erro");
-      return;
-    }
-
-    botaoSalvar.disabled = true;
-    esconderMensagem(msg);
-    try {
-      const nova = await registrarDoacao(doacao);
-      mostrarMensagem(
-        msg,
-        `Doação nº ${nova.id_doacao} registrada com ${plural(nova.itens.length, "material", "materiais")}. Obrigado!`,
-      );
-      form.reset();
-      form.elements.data_doacao.value = hoje();
-      linhasItens.replaceChildren();
-      adicionarLinha();
-    } catch (erro) {
-      mostrarMensagem(msg, erro.message, "erro");
-    } finally {
-      botaoSalvar.disabled = false;
-    }
+  const exportar = botao("Exportar CSV", {
+    variante: "secundario",
+    icone: "baixar",
+    disabled: true,
   });
 
-  // Carrega doadores e catálogo ao mesmo tempo
-  try {
-    const [doadores, itens] = await Promise.all([listarDoadores(), listarItens()]);
-    catalogo = itens;
-    if (doadores.length === 0) {
-      selectDoador.replaceChildren(el("option", { value: "" }, "Nenhum doador cadastrado"));
-      mostrarMensagem(msg, "Cadastre um doador antes de registrar uma doação.", "erro");
-      botaoSalvar.disabled = true;
-      botaoAdicionar.disabled = true;
-      return;
-    }
-    selectDoador.replaceChildren(
-      el("option", { value: "" }, "Selecione o doador"),
-      ...doadores.map((doador) => el("option", { value: doador.id_doador }, doador.nome)),
-    );
-    adicionarLinha();
-  } catch (erro) {
-    mostrarMensagem(msg, erro.message, "erro");
-    botaoSalvar.disabled = true;
-    botaoAdicionar.disabled = true;
-  }
-}
+  const resumo = el("div", { class: "resumo-selecao", role: "status", "aria-live": "polite" });
+  const resultado = el("div", {}, carregando("Carregando doações..."));
 
-// Tela: listagem de doações
-export async function telaDoacoes(app) {
-  app.innerHTML = `
-    <div class="titulo-tela">
-      <div>
-        <h1>Doações</h1>
-        <p id="resumo" class="subtitulo">Materiais educativos recebidos pelo Instituto.</p>
-      </div>
-      <a class="botao" href="#/doacoes/nova">${icone("mais")} Registrar doação</a>
-    </div>
-    <p id="msg" class="mensagem" role="status" hidden></p>
-    <ul id="lista-doacoes" class="lista lista-doacoes"></ul>
-  `;
-
-  const lista = app.querySelector("#lista-doacoes");
-  const resumo = app.querySelector("#resumo");
-  const msg = app.querySelector("#msg");
-
-  lista.replaceChildren(estado("Carregando doações...", "carregando"));
-  try {
-    const doacoes = await listarDoacoes();
-    if (doacoes.length === 0) {
-      lista.replaceChildren(estado("Nenhuma doação registrada ainda."));
-      return;
-    }
-    const total = doacoes.flatMap((d) => d.itens).reduce((s, i) => s + i.quantidade, 0);
-    resumo.textContent = `${plural(doacoes.length, "doação registrada", "doações registradas")} · ${plural(total, "material recebido", "materiais recebidos")}`;
-    lista.replaceChildren(...doacoes.map(cartaoDoacao));
-  } catch (erro) {
-    lista.replaceChildren();
-    mostrarMensagem(msg, erro.message, "erro");
-  }
-}
-
-function cartaoDoacao(doacao) {
-  return el(
-    "li",
-    { class: "cartao doacao" },
+  conteudo.append(
+    cabecalhoPagina({
+      titulo: "Doações",
+      descricao: "Histórico das doações de materiais educativos recebidas pelo Instituto.",
+      acoes: [exportar, botaoLink("Registrar doação", "#/doacoes/nova", { icone: "mais" })],
+    }),
     el(
-      "div",
-      { class: "doacao-topo" },
+      "section",
+      { class: "cartao", "aria-label": "Histórico de doações" },
       el(
         "div",
-        { class: "doacao-doador" },
-        el("span", { class: "avatar pequeno" }, ico("presente")),
-        el("strong", {}, doacao.doador.nome),
+        { class: "barra-ferramentas" },
+        el("div", { class: "busca com-icone" }, ico("busca"), busca),
+        periodo,
+        categoria,
+        ordem,
+        visao,
       ),
-      el(
-        "time",
-        { datetime: doacao.data_doacao, class: "etiqueta" },
-        ico("calendario"),
-        formatarData(doacao.data_doacao),
-      ),
+      intervaloPersonalizado,
+      el("div", { class: "barra-resumo" }, resumo, limpar),
+      resultado,
     ),
-    el(
-      "ul",
-      { class: "itens" },
-      ...doacao.itens.map((item) =>
+  );
+
+  try {
+    const [lista, itens] = await Promise.all([listarDoacoes(), listarItens()]);
+    doacoes = lista;
+    for (const c of [...new Set(itens.map((i) => i.categoria))].sort((a, b) =>
+      a.localeCompare(b, "pt-BR"),
+    )) {
+      categoria.append(el("option", { value: c }, c));
+    }
+  } catch (erro) {
+    resultado.replaceChildren(
+      el(
+        "div",
+        { class: "cartao-corpo" },
+        alerta(erro.message, "erro", "Não foi possível carregar as doações"),
+      ),
+    );
+    return;
+  }
+
+  function filtrosAtivos() {
+    return Boolean(estado.busca.trim() || estado.periodo !== "todos" || estado.categoria);
+  }
+
+  function desenhar() {
+    const termo = normalizar(estado.busca.trim());
+    const [inicio, fim] = intervalo(estado.periodo, estado.de, estado.ate);
+    filtradas = doacoes
+      .filter((d) => d.data_doacao >= inicio && d.data_doacao <= fim)
+      .filter((d) => !estado.categoria || d.itens.some((i) => i.categoria === estado.categoria))
+      .filter(
+        (d) =>
+          !termo ||
+          [d.doador.nome, d.observacao, ...d.itens.map((i) => i.nome)].some(
+            (t) => t && normalizar(t).includes(termo),
+          ),
+      )
+      .sort(ORDENS[estado.ordem].comparar);
+
+    limpar.hidden = !filtrosAtivos();
+    exportar.disabled = filtradas.length === 0;
+
+    const materiais = filtradas.reduce((s, d) => s + totalMateriais(d), 0);
+    const doadoresDistintos = new Set(filtradas.map((d) => d.doador.id_doador)).size;
+    resumo.replaceChildren(
+      el(
+        "span",
+        {},
+        el("strong", { class: "numero" }, numero(filtradas.length)),
+        filtradas.length === 1 ? " doação" : " doações",
+      ),
+      el("span", {}, el("strong", { class: "numero" }, numero(materiais)), " materiais"),
+      el(
+        "span",
+        {},
+        el("strong", { class: "numero" }, numero(doadoresDistintos)),
+        doadoresDistintos === 1 ? " doador" : " doadores",
+      ),
+      // replaceChildren não ignora null: o selo só entra na lista quando há filtro ativo
+      ...(filtrosAtivos()
+        ? [el("span", { class: "selo" }, ico("filtro"), `filtrado de ${numero(doacoes.length)}`)]
+        : []),
+    );
+
+    if (doacoes.length === 0) {
+      resultado.replaceChildren(
+        vazio({
+          icone: "presente",
+          titulo: "Nenhuma doação registrada",
+          texto: "As doações registradas aparecerão aqui, da mais recente para a mais antiga.",
+          acao: botaoLink("Registrar doação", "#/doacoes/nova", { icone: "mais" }),
+        }),
+      );
+      return;
+    }
+    if (filtradas.length === 0) {
+      resultado.replaceChildren(
+        vazio({
+          icone: "busca",
+          titulo: "Nenhuma doação encontrada",
+          texto: "Ajuste a busca, o período ou a categoria para ver outros resultados.",
+          acao: botao("Limpar filtros", { variante: "secundario", onclick: limparFiltros }),
+        }),
+      );
+      return;
+    }
+    resultado.replaceChildren(estado.visao === "cartoes" ? visaoCartoes() : visaoLista());
+  }
+
+  // Visualização em lista (tabela responsiva)
+  function visaoLista() {
+    return el(
+      "div",
+      { class: "tabela-envolve" },
+      el(
+        "table",
+        { class: "tabela tabela-responsiva tabela-doacoes" },
+        el("caption", { class: "sr-only" }, "Doações filtradas"),
         el(
-          "li",
+          "thead",
           {},
-          el("span", { class: "qtd" }, item.quantidade.toLocaleString("pt-BR")),
-          el("span", { class: "item-nome" }, item.nome),
-          el("span", { class: "unidade" }, item.unidade),
+          el(
+            "tr",
+            {},
+            el("th", { scope: "col" }, "Doação"),
+            el("th", { scope: "col" }, "Data"),
+            el("th", { scope: "col" }, "Materiais"),
+            el("th", { scope: "col", class: "num" }, "Total"),
+            el(
+              "th",
+              { scope: "col", class: "acoes-col" },
+              el("span", { class: "sr-only" }, "Ações"),
+            ),
+          ),
+        ),
+        el(
+          "tbody",
+          {},
+          ...filtradas.map((d) =>
+            el(
+              "tr",
+              {},
+              el(
+                "td",
+                { class: "col-principal" },
+                el(
+                  "button",
+                  {
+                    type: "button",
+                    class: "botao-linha celula-pessoa",
+                    onclick: () => abrirDetalhes(d),
+                  },
+                  el("span", { class: "avatar avatar-ambar" }, iniciais(d.doador.nome)),
+                  el(
+                    "span",
+                    {},
+                    el("strong", {}, d.doador.nome),
+                    el("span", { class: "sub" }, `Doação nº ${d.id_doacao}`),
+                  ),
+                ),
+              ),
+              el(
+                "td",
+                { "data-rotulo": "Data" },
+                el("time", { datetime: d.data_doacao }, formatarData(d.data_doacao)),
+              ),
+              el("td", { "data-rotulo": "Materiais", class: "celula-materiais" }, resumoItens(d)),
+              el(
+                "td",
+                { class: "num", "data-rotulo": "Total" },
+                el("strong", {}, numero(totalMateriais(d))),
+              ),
+              el(
+                "td",
+                { class: "acoes-col" },
+                el(
+                  "button",
+                  {
+                    type: "button",
+                    class: "btn btn-fantasma btn-sm btn-icone",
+                    "aria-label": `Ver detalhes da doação nº ${d.id_doacao}`,
+                    title: "Ver detalhes",
+                    onclick: () => abrirDetalhes(d),
+                  },
+                  ico("chevron_dir"),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
-    ),
-    doacao.observacao ? el("p", { class: "observacao" }, doacao.observacao) : null,
-  );
+    );
+  }
+
+  function resumoItens(d) {
+    const visiveis = d.itens.slice(0, 2).map((i) => `${numero(i.quantidade)} ${i.nome}`);
+    const restantes = d.itens.length - visiveis.length;
+    return el(
+      "span",
+      { class: "itens-resumo" },
+      visiveis.join(" · "),
+      restantes > 0 ? el("span", { class: "selo" }, `+${restantes}`) : null,
+    );
+  }
+
+  // Visualização em cartões (compactos, altura definida pelo conteúdo)
+  function visaoCartoes() {
+    return el(
+      "ul",
+      { class: "cartoes-doacoes" },
+      ...filtradas.map((d) =>
+        el(
+          "li",
+          { class: "cartao-doacao" },
+          el(
+            "div",
+            { class: "cartao-doacao-cabeca" },
+            el("span", { class: "avatar avatar-ambar" }, iniciais(d.doador.nome)),
+            el(
+              "div",
+              {},
+              el("strong", {}, d.doador.nome),
+              el("span", { class: "sub" }, `Doação nº ${d.id_doacao}`),
+            ),
+            el(
+              "time",
+              { class: "selo selo-destaque", datetime: d.data_doacao },
+              ico("calendario"),
+              formatarData(d.data_doacao),
+            ),
+          ),
+          el(
+            "ul",
+            { class: "itens-cartao" },
+            ...d.itens.map((i) =>
+              el(
+                "li",
+                {},
+                el("span", { class: "qtd numero" }, numero(i.quantidade)),
+                el("span", { class: "nome" }, i.nome),
+                el("span", { class: "unidade" }, i.unidade),
+              ),
+            ),
+          ),
+          d.observacao ? el("p", { class: "observacao" }, d.observacao) : null,
+          el(
+            "div",
+            { class: "cartao-doacao-rodape" },
+            el(
+              "span",
+              {},
+              el("strong", { class: "numero" }, numero(totalMateriais(d))),
+              " materiais",
+            ),
+            botao("Detalhes", {
+              variante: "fantasma",
+              tamanho: "sm",
+              icone: "chevron_dir",
+              "aria-label": `Ver detalhes da doação nº ${d.id_doacao}`,
+              onclick: () => abrirDetalhes(d),
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+
+  function abrirDetalhes(d) {
+    const categorias = [...new Set(d.itens.map((i) => i.categoria))];
+    painelLateral({
+      titulo: `Doação nº ${d.id_doacao}`,
+      subtitulo: dataExtensa(d.data_doacao),
+      conteudo: el(
+        "div",
+        { class: "detalhes" },
+        el(
+          "a",
+          { class: "detalhes-topo link-cartao", href: `#/doadores?id=${d.doador.id_doador}` },
+          el("span", { class: "avatar avatar-lg avatar-ambar" }, iniciais(d.doador.nome)),
+          el(
+            "div",
+            {},
+            el("span", { class: "rotulo-pequeno" }, "Doador"),
+            el("h3", {}, d.doador.nome),
+            el("p", {}, "Ver cadastro e histórico"),
+          ),
+          ico("chevron_dir"),
+        ),
+        el(
+          "div",
+          { class: "mini-indicadores" },
+          el(
+            "div",
+            {},
+            el("strong", { class: "numero" }, numero(totalMateriais(d))),
+            el("span", {}, "materiais"),
+          ),
+          el(
+            "div",
+            {},
+            el("strong", { class: "numero" }, numero(d.itens.length)),
+            el("span", {}, d.itens.length === 1 ? "tipo" : "tipos"),
+          ),
+          el(
+            "div",
+            {},
+            el("strong", { class: "numero" }, numero(categorias.length)),
+            el("span", {}, categorias.length === 1 ? "categoria" : "categorias"),
+          ),
+        ),
+        el(
+          "section",
+          {},
+          el("h4", { class: "subtitulo-secao" }, "Materiais"),
+          el(
+            "table",
+            { class: "tabela" },
+            el(
+              "thead",
+              {},
+              el(
+                "tr",
+                {},
+                el("th", {}, "Material"),
+                el("th", {}, "Categoria"),
+                el("th", { class: "num" }, "Qtd."),
+              ),
+            ),
+            el(
+              "tbody",
+              {},
+              ...d.itens.map((i) =>
+                el(
+                  "tr",
+                  {},
+                  el("td", {}, i.nome),
+                  el("td", {}, i.categoria),
+                  el("td", { class: "num" }, `${numero(i.quantidade)} ${i.unidade}`),
+                ),
+              ),
+            ),
+          ),
+        ),
+        el(
+          "section",
+          {},
+          el("h4", { class: "subtitulo-secao" }, "Observação"),
+          el("p", { class: d.observacao ? "" : "texto-vazio" }, d.observacao || "Sem observação."),
+        ),
+      ),
+      rodape: [
+        botaoLink(
+          "Registrar nova doação deste doador",
+          `#/doacoes/nova?doador=${d.doador.id_doador}`,
+          { variante: "secundario", icone: "mais" },
+        ),
+      ],
+    });
+  }
+
+  // Exporta as doações filtradas: uma linha por material, separador ";" (abre direto no Excel em português)
+  function exportarCSV() {
+    // Evita "injeção de fórmula": textos começando com = + - @ não viram fórmulas na planilha
+    const celula = (valor) => {
+      let texto = String(valor ?? "");
+      if (/^[=+\-@\t\r]/.test(texto)) texto = `'${texto}`;
+      return `"${texto.replace(/"/g, '""')}"`;
+    };
+    const linhas = [
+      ["Doação", "Data", "Doador", "Categoria", "Material", "Unidade", "Quantidade", "Observação"],
+    ];
+    for (const d of filtradas) {
+      for (const i of d.itens)
+        linhas.push([
+          d.id_doacao,
+          formatarData(d.data_doacao),
+          d.doador.nome,
+          i.categoria,
+          i.nome,
+          i.unidade,
+          i.quantidade,
+          d.observacao ?? "",
+        ]);
+    }
+    const csv = "﻿" + linhas.map((l) => l.map(celula).join(";")).join("\r\n");
+    baixarArquivo(`doacoes-caminhos-do-saber-${hoje()}.csv`, csv, "text/csv;charset=utf-8");
+    notificar(`${plural(filtradas.length, "doação exportada", "doações exportadas")} em CSV.`);
+  }
+
+  function mudarVisao(chave) {
+    estado.visao = chave;
+    salvarPreferencia("visualizacaoDoacoes", chave);
+    for (const b of visao.children)
+      b.setAttribute("aria-checked", String(b.dataset.visao === chave));
+    desenhar();
+  }
+
+  function limparFiltros() {
+    Object.assign(estado, { busca: "", periodo: "todos", de: "", ate: "", categoria: "" });
+    busca.value = "";
+    periodo.value = "todos";
+    categoria.value = "";
+    de.value = "";
+    ate.value = "";
+    intervaloPersonalizado.hidden = true;
+    desenhar();
+    busca.focus();
+  }
+
+  busca.addEventListener("input", () => {
+    estado.busca = busca.value;
+    desenhar();
+  });
+  periodo.addEventListener("change", () => {
+    estado.periodo = periodo.value;
+    intervaloPersonalizado.hidden = periodo.value !== "personalizado";
+    if (!intervaloPersonalizado.hidden) de.focus();
+    desenhar();
+  });
+  for (const [controle, chave] of [
+    [de, "de"],
+    [ate, "ate"],
+  ]) {
+    controle.addEventListener("change", () => {
+      estado[chave] = controle.value;
+      desenhar();
+    });
+  }
+  categoria.addEventListener("change", () => {
+    estado.categoria = categoria.value;
+    desenhar();
+  });
+  ordem.addEventListener("change", () => {
+    estado.ordem = ordem.value;
+    desenhar();
+  });
+  limpar.addEventListener("click", limparFiltros);
+  exportar.addEventListener("click", exportarCSV);
+
+  desenhar();
+
+  // ?id=N abre direto os detalhes de uma doação (links do painel e da confirmação)
+  const id = Number(params.get("id"));
+  const alvo = id ? doacoes.find((d) => d.id_doacao === id) : null;
+  if (params.toString()) history.replaceState(null, "", "#/doacoes");
+  if (alvo) abrirDetalhes(alvo);
+  else if (id) notificar(`A doação nº ${id} não foi encontrada.`, "erro");
 }
