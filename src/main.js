@@ -1,101 +1,168 @@
 import "./style.css";
-import { lerNomeUsuario, lerToken, quandoSessaoExpirar, sair, verificarSaude } from "./api.js";
-import { icone, marca } from "./icones.js";
-import { telaDoacoes, telaNovaDoacao } from "./pages/doacoes.js";
+import { lerToken, quandoSessaoExpirar, sair, sessaoValida, vigiarSessao } from "./api.js";
+import { montarPublico, montarSistema } from "./layout.js";
+import { telaAjuda } from "./pages/ajuda.js";
+import { telaConfiguracoes } from "./pages/configuracoes.js";
+import { telaDoacoes } from "./pages/doacoes.js";
 import { telaDoadores } from "./pages/doadores.js";
+import { telaDocumento } from "./pages/legais.js";
 import { telaLogin } from "./pages/login.js";
+import { telaNovaDoacao } from "./pages/nova-doacao.js";
 import { telaPainel } from "./pages/painel.js";
-import { iniciais } from "./ui.js";
+import { telaSobre } from "./pages/sobre.js";
+import { aplicarTema } from "./preferencias.js";
+import { notificar } from "./ui.js";
 
-const raiz = document.querySelector("#app");
-
-// Cada endereço depois do # mostra uma tela
-const rotas = {
-  "#/painel": { tela: telaPainel, titulo: "Painel" },
-  "#/doadores": { tela: telaDoadores, titulo: "Doadores" },
-  "#/doacoes/nova": { tela: telaNovaDoacao, titulo: "Registrar doação" },
-  "#/doacoes": { tela: telaDoacoes, titulo: "Doações" },
+// Cada endereço depois do # mostra uma tela.
+// publica: também pode ser aberta sem login (termos, privacidade, ajuda...)
+const ROTAS = {
+  "/painel": { tela: telaPainel, titulo: "Painel", trilha: ["Visão geral"] },
+  "/doadores": { tela: telaDoadores, titulo: "Doadores", trilha: ["Gestão"] },
+  "/doacoes/nova": {
+    tela: telaNovaDoacao,
+    titulo: "Registrar doação",
+    trilha: ["Gestão", { texto: "Doações", href: "#/doacoes" }],
+  },
+  "/doacoes": { tela: telaDoacoes, titulo: "Doações", trilha: ["Gestão"] },
+  "/configuracoes": { tela: telaConfiguracoes, titulo: "Configurações", trilha: ["Conta"] },
+  "/sobre": { tela: telaSobre, titulo: "Sobre o Instituto", trilha: ["Instituto"], publica: true },
+  "/ajuda": { tela: telaAjuda, titulo: "Central de ajuda", trilha: ["Instituto"], publica: true },
+  "/termos": {
+    tela: telaDocumento("termos"),
+    titulo: "Termos de uso",
+    trilha: ["Documentos"],
+    publica: true,
+  },
+  "/privacidade": {
+    tela: telaDocumento("privacidade"),
+    titulo: "Política de privacidade",
+    trilha: ["Documentos"],
+    publica: true,
+  },
+  "/cookies": {
+    tela: telaDocumento("cookies"),
+    titulo: "Cookies e armazenamento",
+    trilha: ["Documentos"],
+    publica: true,
+  },
 };
 
-// Moldura do sistema: menu lateral (computador) ou superior (celular), conteúdo e rodapé
-function mostrarSistema() {
-  raiz.innerHTML = `
-    <div class="sistema">
-      <header class="topo">
-        <a class="marca" href="#/painel">${marca}<span>Instituto<br /><strong>Caminhos do Saber</strong></span></a>
-        <nav aria-label="Principal">
-          <a href="#/painel">${icone("painel")}<span>Painel</span></a>
-          <a href="#/doadores">${icone("doadores")}<span>Doadores</span></a>
-          <a href="#/doacoes/nova">${icone("presente")}<span>Registrar doação</span></a>
-          <a href="#/doacoes">${icone("lista")}<span>Doações</span></a>
-        </nav>
-        <div class="usuario">
-          <span class="avatar pequeno" id="avatar-usuario"></span>
-          <span class="usuario-nome" id="nome-topo"></span>
-          <button id="sair" class="secundario icone-so" title="Sair" aria-label="Sair">${icone("sair")}</button>
-        </div>
-      </header>
-      <main id="conteudo" class="conteudo" tabindex="-1"></main>
-      <footer class="rodape">
-        <span>Instituto Caminhos do Saber · PIE II</span>
-        <span>Status da API: <span id="status-api" class="status">verificando...</span></span>
-      </footer>
-    </div>
-  `;
-  const nome = lerNomeUsuario() ?? "Voluntário";
-  raiz.querySelector("#nome-topo").textContent = nome;
-  raiz.querySelector("#avatar-usuario").textContent = iniciais(nome);
-  raiz.querySelector("#sair").addEventListener("click", () => {
-    sair();
-    location.hash = "";
-    iniciar();
-  });
-  void atualizarStatus();
-  void navegar();
+const raiz = document.querySelector("#app");
+let moldura = null; // { tipo: "sistema" | "publico", conteudo, definirPagina }
+let avisoLogin = null;
+
+// "#/doacoes?id=3" vira { caminho: "/doacoes", params: URLSearchParams }
+function lerEndereco() {
+  const [caminho, consulta = ""] = location.hash.slice(1).split("?");
+  return { caminho: caminho || "/", params: new URLSearchParams(consulta) };
+}
+
+function encerrarSessao() {
+  sair();
+  moldura = null;
+  location.hash = "#/login";
 }
 
 async function navegar() {
-  // Sem token, qualquer endereço leva ao login
-  if (!lerToken()) return iniciar();
-  const conteudo = raiz.querySelector("#conteudo");
-  if (!conteudo) return mostrarSistema();
-
-  const rota = rotas[location.hash] ? location.hash : "#/painel";
-  for (const link of raiz.querySelectorAll("nav a")) {
-    if (link.getAttribute("href") === rota) link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
+  const { caminho, params } = lerEndereco();
+  // Fecha janelas e menus abertos da tela anterior
+  for (const dialogo of document.querySelectorAll("dialog[open]")) dialogo.close();
+  for (const menu of document.querySelectorAll(".menu-lista")) menu.remove();
+  const logado = Boolean(lerToken()) && sessaoValida();
+  // Token vencido guardado no navegador: descarta e avisa no login
+  if (lerToken() && !logado) {
+    sair();
+    moldura = null;
+    avisoLogin = "Sua sessão expirou por segurança. Entre novamente para continuar.";
   }
-  document.title = `${rotas[rota].titulo} · Instituto Caminhos do Saber`;
-  conteudo.focus({ preventScroll: true });
+
+  // Login
+  if (caminho === "/login" || caminho === "/") {
+    if (logado) return void (location.hash = "#/painel");
+    moldura = null;
+    document.title = "Entrar · Instituto Caminhos do Saber";
+    telaLogin(raiz, {
+      aviso: avisoLogin,
+      aoEntrar: () => {
+        vigiarSessao();
+        const destino = sessionStorageSeguro("caminhos_destino");
+        location.hash = destino && !destino.includes("/login") ? destino : "#/painel";
+      },
+    });
+    avisoLogin = null;
+    return;
+  }
+
+  const rota = ROTAS[caminho];
+  if (!rota) return void (location.hash = logado ? "#/painel" : "#/login");
+
+  // Páginas privadas sem login: guarda o destino e manda para o login
+  if (!rota.publica && !logado) {
+    guardarDestino(location.hash);
+    location.hash = "#/login";
+    return;
+  }
+
+  if (logado) {
+    if (moldura?.tipo !== "sistema") {
+      moldura = { tipo: "sistema", ...montarSistema(raiz, { aoSair: () => sairComAviso() }) };
+    }
+    const href = `#${caminho}`;
+    moldura.definirPagina(href, [
+      ...rota.trilha.map((p) => (typeof p === "string" ? { texto: p } : p)),
+      { texto: rota.titulo },
+    ]);
+  } else if (moldura?.tipo !== "publico") {
+    moldura = { tipo: "publico", ...montarPublico(raiz) };
+  }
+
+  document.title = `${rota.titulo} · Instituto Caminhos do Saber`;
+  const conteudo = moldura.conteudo;
+  conteudo.replaceChildren();
+  // Reinicia a animação de entrada a cada troca de tela
+  conteudo.style.animation = "none";
+  void conteudo.offsetWidth;
+  conteudo.style.animation = "";
   window.scrollTo(0, 0);
-  await rotas[rota].tela(conteudo);
+  conteudo.focus({ preventScroll: true });
+  await rota.tela(conteudo, { params, logado, sair: sairComAviso });
 }
 
-// Indicador no rodapé, herdado da Atividade 1: mostra se a API e o banco estão no ar
-async function atualizarStatus() {
-  const status = raiz.querySelector("#status-api");
-  if (!status) return;
+function sairComAviso() {
+  encerrarSessao();
+  notificar("Você saiu do sistema. Até logo!", "info");
+}
+
+// O destino pedido antes do login fica só nesta aba (sessionStorage) e é apagado ao usar
+function guardarDestino(hash) {
   try {
-    const saude = await verificarSaude();
-    const hora = new Date(saude.timestamp).toLocaleString("pt-BR");
-    status.textContent = `${saude.status} · banco: ${saude.banco} (${hora})`;
-    status.className = saude.banco === "ok" ? "status ok" : "status erro";
+    sessionStorage.setItem("caminhos_destino", hash);
   } catch {
-    status.textContent = "fora do ar";
-    status.className = "status erro";
+    // sem armazenamento: depois do login, vai para o painel
   }
 }
 
-function iniciar(aviso) {
-  if (lerToken()) mostrarSistema();
-  else telaLogin(raiz, () => mostrarSistema(), aviso);
+function sessionStorageSeguro(chave) {
+  try {
+    const valor = sessionStorage.getItem(chave);
+    sessionStorage.removeItem(chave);
+    return valor;
+  } catch {
+    return null;
+  }
 }
 
-// Token expirado durante o uso: volta ao login com um aviso
-quandoSessaoExpirar(() => iniciar("Sua sessão expirou. Entre novamente."));
-
-window.addEventListener("hashchange", () => {
-  if (lerToken()) void navegar();
+// Token expirou durante o uso: volta ao login com aviso
+quandoSessaoExpirar(() => {
+  avisoLogin = "Sua sessão expirou por segurança. Entre novamente para continuar.";
+  guardarDestino(location.hash);
+  moldura = null;
+  if (location.hash === "#/login") void navegar();
+  else location.hash = "#/login";
 });
 
-iniciar();
+aplicarTema();
+window.addEventListener("hashchange", () => void navegar());
+// Só agenda a expiração de uma sessão ainda válida; token vencido é tratado em navegar()
+if (lerToken() && sessaoValida()) vigiarSessao();
+void navegar();

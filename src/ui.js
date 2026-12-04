@@ -1,103 +1,417 @@
-// Funções de apoio usadas por todas as telas.
+// Funções de apoio usadas por todas as telas: criação de elementos, formatação,
+// notificações, janelas de confirmação, painéis laterais e menus de ações.
 import { icone } from "./icones.js";
 
-// Cria um elemento HTML. Exemplo: el("li", { class: "cartao" }, "Mariana Alves")
-// Os textos entram como texto puro (como em textContent): nunca são interpretados como HTML.
-// Isso protege contra XSS: um nome como <img onerror=...> aparece apenas como texto.
+// Cria um elemento HTML. Exemplo: el("li", { class: "item" }, "Mariana Alves")
+// Os textos entram como texto puro (textContent), nunca como HTML: isso protege contra XSS.
+// A única exceção é o atributo "html", usado apenas com conteúdo fixo do próprio código.
 export function el(tag, atributos = {}, ...filhos) {
   const elemento = document.createElement(tag);
   for (const [nome, valor] of Object.entries(atributos)) {
-    if (nome.startsWith("on")) {
-      elemento.addEventListener(nome.slice(2), valor); // onclick vira addEventListener("click")
-    } else if (nome === "html") {
-      elemento.innerHTML = valor; // usado só com ícones fixos do código, nunca com dados
-    } else {
-      elemento.setAttribute(nome, valor);
-    }
+    if (valor === false || valor === null || valor === undefined) continue;
+    if (nome.startsWith("on")) elemento.addEventListener(nome.slice(2), valor);
+    else if (nome === "html") elemento.innerHTML = valor;
+    else elemento.setAttribute(nome, valor === true ? "" : valor);
   }
-  elemento.append(...filhos.filter((filho) => filho !== null && filho !== undefined));
+  elemento.append(...filhos.flat().filter((f) => f !== null && f !== undefined && f !== false));
   return elemento;
 }
 
 // Ícone como elemento, para usar dentro de el()
 export function ico(nome, classe) {
-  const span = document.createElement("span");
-  span.className = "ico";
-  span.innerHTML = icone(nome, classe);
-  return span;
+  return el("span", { class: "ico", html: icone(nome, classe) });
 }
 
-// Mostra uma mensagem de sucesso, erro ou informação em uma caixa da tela
-export function mostrarMensagem(caixa, texto, tipo = "sucesso") {
-  const nomeIcone = { sucesso: "ok", erro: "alerta", info: "alerta" }[tipo];
-  caixa.replaceChildren(ico(nomeIcone), el("span", {}, texto));
-  caixa.className = `mensagem ${tipo}`;
-  caixa.hidden = false;
+// Botão padronizado. variante: "", "secundario", "fantasma", "perigo"
+export function botao(texto, { variante = "", icone: nomeIcone, tamanho, ...atributos } = {}) {
+  const classes = ["btn", variante && `btn-${variante}`, tamanho && `btn-${tamanho}`]
+    .filter(Boolean)
+    .join(" ");
+  return el(
+    "button",
+    { type: "button", class: classes, ...atributos },
+    nomeIcone ? ico(nomeIcone) : null,
+    texto ? el("span", {}, texto) : null,
+  );
 }
 
-export function esconderMensagem(caixa) {
-  caixa.hidden = true;
+// Link com aparência de botão
+export function botaoLink(texto, href, { variante = "", icone: nomeIcone, tamanho } = {}) {
+  const classes = ["btn", variante && `btn-${variante}`, tamanho && `btn-${tamanho}`]
+    .filter(Boolean)
+    .join(" ");
+  return el(
+    "a",
+    { class: classes, href },
+    nomeIcone ? ico(nomeIcone) : null,
+    el("span", {}, texto),
+  );
 }
 
-// Item de lista para os estados "carregando" e "vazio"
-export function estado(texto, tipo = "vazio") {
-  if (tipo === "carregando") {
-    return el("li", { class: "estado" }, el("span", { class: "spinner" }), texto);
-  }
-  return el("li", { class: "estado" }, ico("caixa", "icone grande"), el("span", {}, texto));
-}
+// ---------- Formatação ----------
+const numeroBR = new Intl.NumberFormat("pt-BR");
+export const numero = (n) => numeroBR.format(n ?? 0);
+
+export const plural = (n, singular, pluralTexto) =>
+  `${numero(n)} ${n === 1 ? singular : pluralTexto}`;
 
 // "2026-10-22" vira "22/10/2026"
 export function formatarData(data) {
-  const [ano, mes, dia] = data.slice(0, 10).split("-");
+  if (!data) return "—";
+  const [ano, mes, dia] = String(data).slice(0, 10).split("-");
   return `${dia}/${mes}/${ano}`;
 }
 
-// Data de hoje no fuso do computador, no formato do input type="date" (AAAA-MM-DD)
+// "2026-10-22" vira "22 de out. de 2026"
+export function dataExtensa(data) {
+  if (!data) return "—";
+  const [ano, mes, dia] = String(data).slice(0, 10).split("-").map(Number);
+  return new Date(ano, mes - 1, dia).toLocaleDateString("pt-BR", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+// Data e hora completas: "04/12/2026 19:15"
+export function dataHora(valor) {
+  const data = new Date(String(valor).replace(" ", "T"));
+  if (Number.isNaN(data.getTime())) return "—";
+  return data.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+}
+
+// Data de hoje no fuso do computador, no formato AAAA-MM-DD
 export function hoje() {
-  const agora = new Date();
-  const mes = String(agora.getMonth() + 1).padStart(2, "0");
-  const dia = String(agora.getDate()).padStart(2, "0");
-  return `${agora.getFullYear()}-${mes}-${dia}`;
+  return paraISO(new Date());
+}
+
+export function paraISO(data) {
+  const mes = String(data.getMonth() + 1).padStart(2, "0");
+  const dia = String(data.getDate()).padStart(2, "0");
+  return `${data.getFullYear()}-${mes}-${dia}`;
 }
 
 // Iniciais para o avatar: "Mariana Alves" vira "MA"
-export function iniciais(nome) {
-  const partes = nome.trim().split(/\s+/);
+export function iniciais(nome = "") {
+  const partes = nome.trim().split(/\s+/).filter(Boolean);
+  if (partes.length === 0) return "?";
   const letras = partes.length > 1 ? partes[0][0] + partes.at(-1)[0] : partes[0].slice(0, 2);
   return letras.toUpperCase();
 }
 
-// Plural simples: plural(3, "doação", "doações") vira "3 doações"
-export function plural(n, singular, plural) {
-  return `${n.toLocaleString("pt-BR")} ${n === 1 ? singular : plural}`;
+// Compara textos ignorando maiúsculas e acentos (para buscas)
+export function normalizar(texto = "") {
+  return String(texto).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
-// Janela de confirmação (substitui o confirm() do navegador). Devolve true ou false.
-export function confirmar({ titulo, texto, botao = "Confirmar" }) {
+// ---------- Estados de carregamento e vazio ----------
+export function esqueleto(altura = 72, quantidade = 1) {
+  return Array.from({ length: quantidade }, () =>
+    el("div", { class: "esqueleto", style: `height:${altura}px`, "aria-hidden": "true" }),
+  );
+}
+
+export function carregando(texto = "Carregando...") {
+  return el(
+    "div",
+    { class: "vazio", role: "status" },
+    el("span", { class: "giro" }),
+    el("p", {}, texto),
+  );
+}
+
+export function vazio({ icone: nomeIcone = "caixa", titulo, texto, acao }) {
+  return el(
+    "div",
+    { class: "vazio" },
+    el("span", { class: "vazio-icone" }, ico(nomeIcone)),
+    el("h3", {}, titulo),
+    texto ? el("p", {}, texto) : null,
+    acao ?? null,
+  );
+}
+
+export function alerta(texto, tipo = "erro", titulo) {
+  const nomes = { erro: "alerta", sucesso: "ok", aviso: "alerta", info: "info" };
+  return el(
+    "div",
+    { class: `alerta alerta-${tipo}`, role: tipo === "erro" ? "alert" : "status" },
+    ico(nomes[tipo]),
+    el("div", {}, titulo ? el("strong", {}, titulo) : null, el("span", {}, texto)),
+  );
+}
+
+// ---------- Notificações (toast) ----------
+let regiaoToasts;
+export function notificar(texto, tipo = "sucesso") {
+  if (!regiaoToasts) {
+    regiaoToasts = el("div", { class: "toasts", role: "status", "aria-live": "polite" });
+    document.body.append(regiaoToasts);
+  }
+  const nomes = { sucesso: "ok", erro: "alerta", info: "info" };
+  const toast = el(
+    "div",
+    { class: `toast ${tipo}` },
+    ico(nomes[tipo]),
+    el("p", { class: "toast-texto" }, texto),
+  );
+  const fechar = () => {
+    toast.classList.add("saindo");
+    setTimeout(() => toast.remove(), 220);
+  };
+  toast.append(
+    el(
+      "button",
+      {
+        type: "button",
+        class: "btn btn-fantasma btn-sm btn-icone",
+        "aria-label": "Fechar notificação",
+        onclick: fechar,
+      },
+      ico("fechar"),
+    ),
+  );
+  regiaoToasts.append(toast);
+  setTimeout(fechar, tipo === "erro" ? 7000 : 4500);
+}
+
+// ---------- Janelas ----------
+// Abre um <dialog> modal: o navegador cuida do foco preso, da tecla Esc e do retorno do foco
+function abrirDialogo(dialogo) {
+  document.body.append(dialogo);
+  dialogo.addEventListener("close", () => setTimeout(() => dialogo.remove(), 50));
+  dialogo.addEventListener("click", (evento) => {
+    if (evento.target === dialogo) dialogo.close("cancelar"); // clique no fundo escurecido
+  });
+  dialogo.showModal();
+  return dialogo;
+}
+
+// Confirmação: devolve true se a pessoa confirmar
+export function confirmar({
+  titulo,
+  texto,
+  botaoConfirmar = "Confirmar",
+  perigo = true,
+  icone: nomeIcone = "alerta",
+}) {
   return new Promise((resolver) => {
+    const confirmarBotao = botao(botaoConfirmar, {
+      variante: perigo ? "perigo" : "",
+      onclick: () => dialogo.close("sim"),
+    });
     const dialogo = el(
       "dialog",
-      { class: "dialogo", "aria-labelledby": "dialogo-titulo" },
-      el("h2", { id: "dialogo-titulo" }, titulo),
-      el("p", {}, texto),
+      { class: "janela", "aria-labelledby": "janela-titulo", "aria-describedby": "janela-texto" },
       el(
         "div",
-        { class: "acoes" },
-        el("button", { type: "button", class: "secundario", value: "nao" }, "Cancelar"),
-        el("button", { type: "button", class: "perigo", value: "sim" }, botao),
+        { class: "janela-corpo" },
+        el("span", { class: `janela-icone ${perigo ? "" : "info"}` }, ico(nomeIcone)),
+        el("h2", { id: "janela-titulo" }, titulo),
+        el("p", { id: "janela-texto" }, texto),
+      ),
+      el(
+        "div",
+        { class: "janela-acoes" },
+        botao("Cancelar", { variante: "secundario", onclick: () => dialogo.close("cancelar") }),
+        confirmarBotao,
       ),
     );
-    dialogo.addEventListener("click", (evento) => {
-      const valor = evento.target.closest("button")?.value;
-      if (valor) dialogo.close(valor);
-      else if (evento.target === dialogo) dialogo.close("nao"); // clique fora da caixa
-    });
-    dialogo.addEventListener("close", () => {
-      resolver(dialogo.returnValue === "sim");
-      dialogo.remove();
-    });
-    document.body.append(dialogo);
-    dialogo.showModal();
+    dialogo.addEventListener("close", () => resolver(dialogo.returnValue === "sim"));
+    abrirDialogo(dialogo);
+    confirmarBotao.focus();
   });
+}
+
+// Aviso simples com um único botão (ex.: explicar por que algo não pode ser feito)
+export function avisar({ titulo, texto, icone: nomeIcone = "info" }) {
+  const dialogo = el(
+    "dialog",
+    { class: "janela", "aria-labelledby": "janela-titulo" },
+    el(
+      "div",
+      { class: "janela-corpo" },
+      el("span", { class: "janela-icone info" }, ico(nomeIcone)),
+      el("h2", { id: "janela-titulo" }, titulo),
+      el("p", {}, texto),
+    ),
+    el("div", { class: "janela-acoes" }, botao("Entendi", { onclick: () => dialogo.close() })),
+  );
+  abrirDialogo(dialogo);
+}
+
+// Janela livre: recebe o conteúdo já montado e devolve o <dialog>
+export function janela({ titulo, conteudo, acoes = [], rotulo }) {
+  const dialogo = el(
+    "dialog",
+    { class: "janela", "aria-label": rotulo ?? titulo },
+    el("div", { class: "janela-corpo" }, conteudo),
+    acoes.length ? el("div", { class: "janela-acoes" }, ...acoes) : null,
+  );
+  return abrirDialogo(dialogo);
+}
+
+// Painel lateral (drawer) com cabeçalho, conteúdo rolável e rodapé de ações
+export function painelLateral({ titulo, subtitulo, conteudo, rodape = [] }) {
+  const id = `painel-${Math.random().toString(36).slice(2, 8)}`;
+  const dialogo = el(
+    "dialog",
+    { class: "janela painel-lateral", "aria-labelledby": id },
+    el(
+      "header",
+      { class: "painel-cabeca" },
+      el("div", {}, el("h2", { id }, titulo), subtitulo ? el("p", {}, subtitulo) : null),
+      el(
+        "button",
+        {
+          type: "button",
+          class: "btn btn-fantasma btn-icone",
+          "aria-label": "Fechar painel",
+          onclick: () => dialogo.close(),
+        },
+        ico("fechar"),
+      ),
+    ),
+    el("div", { class: "painel-conteudo" }, conteudo),
+    rodape.length ? el("footer", { class: "painel-rodape" }, ...rodape) : null,
+  );
+  return abrirDialogo(dialogo);
+}
+
+// ---------- Menu de ações (três pontos) ----------
+// itens: [{ texto, icone, acao, perigo, desabilitado }] ou "separador"
+export function menuAcoes(itens, rotulo = "Mais ações") {
+  const gatilho = el(
+    "button",
+    {
+      type: "button",
+      class: "btn btn-fantasma btn-sm btn-icone",
+      "aria-label": rotulo,
+      "aria-haspopup": "menu",
+      "aria-expanded": "false",
+    },
+    ico("pontos"),
+  );
+  let lista;
+
+  function fechar(devolverFoco = true) {
+    if (!lista) return;
+    lista.remove();
+    lista = null;
+    gatilho.setAttribute("aria-expanded", "false");
+    document.removeEventListener("click", foraDoMenu, true);
+    window.removeEventListener("scroll", fecharSemFoco, true);
+    if (devolverFoco) gatilho.focus();
+  }
+  const fecharSemFoco = () => fechar(false);
+  const foraDoMenu = (evento) => {
+    if (lista && !lista.contains(evento.target) && !gatilho.contains(evento.target)) fechar(false);
+  };
+
+  gatilho.addEventListener("click", () => {
+    if (lista) return fechar();
+    lista = el("div", { class: "menu-lista", role: "menu", "aria-label": rotulo });
+    for (const item of itens) {
+      if (item === "separador") {
+        lista.append(el("hr"));
+        continue;
+      }
+      lista.append(
+        el(
+          "button",
+          {
+            type: "button",
+            role: "menuitem",
+            class: item.perigo ? "perigo" : "",
+            disabled: item.desabilitado,
+            onclick: () => {
+              fechar(false);
+              item.acao();
+            },
+          },
+          ico(item.icone),
+          item.texto,
+        ),
+      );
+    }
+    // Navegação por setas dentro do menu
+    lista.addEventListener("keydown", (evento) => {
+      const botoes = [...lista.querySelectorAll("button:not(:disabled)")];
+      const atual = botoes.indexOf(document.activeElement);
+      if (evento.key === "ArrowDown") botoes[(atual + 1) % botoes.length]?.focus();
+      else if (evento.key === "ArrowUp") botoes.at((atual - 1) % botoes.length)?.focus();
+      else if (evento.key === "Escape" || evento.key === "Tab") fechar(evento.key === "Escape");
+      else return;
+      evento.preventDefault();
+    });
+    document.body.append(lista);
+    const caixa = gatilho.getBoundingClientRect();
+    const largura = lista.offsetWidth;
+    const altura = lista.offsetHeight;
+    const abaixo = caixa.bottom + 6 + altura < window.innerHeight;
+    lista.style.top = `${abaixo ? caixa.bottom + 6 : caixa.top - altura - 6}px`;
+    lista.style.left = `${Math.max(8, Math.min(caixa.right - largura, window.innerWidth - largura - 8))}px`;
+    gatilho.setAttribute("aria-expanded", "true");
+    lista.querySelector("button:not(:disabled)")?.focus();
+    setTimeout(() => {
+      document.addEventListener("click", foraDoMenu, true);
+      window.addEventListener("scroll", fecharSemFoco, true);
+    });
+  });
+  return gatilho;
+}
+
+// ---------- Campos de formulário ----------
+// Cria rótulo + controle + mensagem de erro já ligados por id (acessibilidade)
+let contadorCampos = 0;
+export function campo({ rotulo, controle, obrigatorio, opcional, ajuda }) {
+  const id = controle.id || `campo-${++contadorCampos}`;
+  controle.id = id;
+  const erro = el("p", { class: "erro-campo", id: `${id}-erro`, hidden: true });
+  const ajudaEl = ajuda ? el("p", { class: "ajuda", id: `${id}-ajuda` }, ajuda) : null;
+  if (ajudaEl) controle.setAttribute("aria-describedby", ajudaEl.id);
+  const wrapper = el(
+    "div",
+    { class: "campo" },
+    el(
+      "label",
+      { for: id },
+      rotulo,
+      obrigatorio ? el("span", { class: "obrigatorio", "aria-hidden": "true" }, "*") : null,
+      opcional ? el("span", { class: "opcional" }, " (opcional)") : null,
+    ),
+    controle,
+    ajudaEl,
+    erro,
+  );
+  return wrapper;
+}
+
+// Mostra (ou limpa, com mensagem vazia) o erro de um campo criado por campo()
+export function erroCampo(controle, mensagem) {
+  const erro = document.getElementById(`${controle.id}-erro`);
+  const ajudaId = document.getElementById(`${controle.id}-ajuda`) ? `${controle.id}-ajuda` : "";
+  if (mensagem) {
+    controle.setAttribute("aria-invalid", "true");
+    controle.setAttribute("aria-describedby", `${controle.id}-erro ${ajudaId}`.trim());
+    if (erro) {
+      erro.replaceChildren(ico("alerta"), el("span", {}, mensagem));
+      erro.hidden = false;
+    }
+  } else {
+    controle.removeAttribute("aria-invalid");
+    if (ajudaId) controle.setAttribute("aria-describedby", ajudaId);
+    else controle.removeAttribute("aria-describedby");
+    if (erro) erro.hidden = true;
+  }
+}
+
+// Gera e baixa um arquivo (usado na exportação CSV)
+export function baixarArquivo(nome, conteudo, tipo) {
+  const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+  const link = el("a", { href: url, download: nome, hidden: true });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
