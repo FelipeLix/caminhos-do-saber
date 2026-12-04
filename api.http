@@ -1,0 +1,115 @@
+# Testes manuais da API do Instituto Caminhos do Saber
+# Use a extensão REST Client do VS Code: clique em "Send Request" acima de cada bloco.
+# Rode o login correto antes das requisições que usam {{token}}.
+
+### 1. Saúde da API (pública): deve responder 200
+GET http://localhost:3000/api/health
+
+### 2. Sem token: deve responder 401 "Token ausente"
+POST http://localhost:3000/api/doadores
+Content-Type: application/json
+
+{ "nome": "Teste sem token" }
+
+### 3. Login com senha errada: deve responder 401
+POST http://localhost:3000/api/auth/login
+Content-Type: application/json
+
+{ "email": "voluntario@caminhosdosaber.org", "senha": "errada" }
+
+### 4. Login com e-mail que não existe: 401, mesma mensagem do teste 3
+POST http://localhost:3000/api/auth/login
+Content-Type: application/json
+
+{ "email": "ninguem@caminhosdosaber.org", "senha": "caminhos123" }
+
+### 5. Login sem senha: deve responder 400
+POST http://localhost:3000/api/auth/login
+Content-Type: application/json
+
+{ "email": "voluntario@caminhosdosaber.org" }
+
+### 6. Login correto: guarda o token na variável "login"
+# @name login
+POST http://localhost:3000/api/auth/login
+Content-Type: application/json
+
+{ "email": "voluntario@caminhosdosaber.org", "senha": "caminhos123" }
+
+###
+@token = {{login.response.body.token}}
+
+### 7. Com token: lista doadores (200)
+GET http://localhost:3000/api/doadores
+Authorization: Bearer {{token}}
+
+### 8. Com token: cadastra doador (201)
+# @name novoDoador
+POST http://localhost:3000/api/doadores
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nome": "Doador do teste", "email": "teste@exemplo.com", "telefone": "(11) 90000-0000" }
+
+### 9. Token adulterado (uma letra a mais): 401 "Token inválido ou expirado"
+GET http://localhost:3000/api/doadores
+Authorization: Bearer {{token}}x
+
+### Busca um doador (200)
+GET http://localhost:3000/api/doadores/{{novoDoador.response.body.id_doador}}
+Authorization: Bearer {{token}}
+
+### Edita o doador (200)
+PUT http://localhost:3000/api/doadores/{{novoDoador.response.body.id_doador}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nome": "Doador do teste editado", "email": "teste@exemplo.com", "telefone": null }
+
+### E-mail repetido: 409
+POST http://localhost:3000/api/doadores
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nome": "Outro doador", "email": "teste@exemplo.com" }
+
+### Nome vazio: 400
+POST http://localhost:3000/api/doadores
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nome": "" }
+
+### Catálogo de materiais (200)
+GET http://localhost:3000/api/itens
+Authorization: Bearer {{token}}
+
+### Registra doação com dois itens (201)
+POST http://localhost:3000/api/doacoes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "id_doador": {{novoDoador.response.body.id_doador}},
+  "data_doacao": "2026-12-04",
+  "observacao": "Doação de teste",
+  "itens": [
+    { "id_item": 1, "quantidade": 10 },
+    { "id_item": 5, "quantidade": 3 }
+  ]
+}
+
+### Doação com quantidade zero: 400
+POST http://localhost:3000/api/doacoes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "id_doador": 1, "data_doacao": "2026-12-04", "itens": [{ "id_item": 1, "quantidade": 0 }] }
+
+### Lista doações (200)
+GET http://localhost:3000/api/doacoes
+Authorization: Bearer {{token}}
+
+### Excluir doador com doações: 409
+DELETE http://localhost:3000/api/doadores/1
+Authorization: Bearer {{token}}

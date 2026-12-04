@@ -3,10 +3,8 @@ import { defineConfig } from "vite-plus";
 export default defineConfig({
   server: {
     port: 5173,
-    proxy: {
-      // Encaminha /api/* para a API Express
-      "/api": "http://localhost:3001",
-    },
+    // Repassa para a API Express tudo o que começa com /api (evita CORS)
+    proxy: { "/api": "http://localhost:3000" },
   },
   fmt: {},
   lint: {
