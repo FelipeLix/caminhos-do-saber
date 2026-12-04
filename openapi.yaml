@@ -4,8 +4,10 @@ info:
   description: >
     API do MVP de gestão de doações de materiais educativos do Instituto Caminhos do Saber
     (Projeto Integrador Extensionista II). Todas as rotas, exceto /health e /auth/login,
-    exigem o cabeçalho Authorization com um token JWT.
-  version: 1.0.0
+    exigem o cabeçalho Authorization com um token JWT (HS256, validade padrão de 8 horas).
+    Corpos JSON acima de 20 KB são recusados com 413. Todas as respostas trazem cabeçalhos
+    de segurança (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Cache-Control: no-store).
+  version: 2.0.0
 servers:
   - url: http://localhost:3000/api
     description: Desenvolvimento local
@@ -36,6 +38,20 @@ paths:
               schema: { $ref: "#/components/schemas/Token" }
         "400": { description: "E-mail ou senha não informados" }
         "401": { description: "E-mail ou senha inválidos" }
+        "429":
+          description: >
+            Muitas tentativas sem sucesso: após 5 falhas para o mesmo e-mail e endereço IP,
+            novas tentativas ficam bloqueadas por 15 minutos
+  /auth/perfil:
+    get:
+      summary: Dados do voluntário autenticado e da sessão atual
+      responses:
+        "200":
+          description: Perfil e datas de emissão/expiração do token
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Perfil" }
+        "401": { $ref: "#/components/responses/NaoAutorizado" }
   /doadores:
     get:
       summary: Lista os doadores em ordem alfabética
@@ -146,6 +162,17 @@ components:
           properties:
             nome: { type: string }
             email: { type: string }
+    Perfil:
+      type: object
+      properties:
+        nome: { type: string }
+        email: { type: string }
+        criado_em: { type: string, format: date-time }
+        sessao:
+          type: object
+          properties:
+            emitida_em: { type: string, format: date-time }
+            expira_em: { type: string, format: date-time }
     Doador:
       type: object
       properties:

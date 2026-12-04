@@ -27,19 +27,28 @@ Substituir as planilhas e anotações em papel por um sistema web simples, em qu
 | Autenticação   | **JWT** (`jsonwebtoken`) e senha com hash **bcrypt** (`bcryptjs`) |
 | Configuração   | Variáveis de ambiente no arquivo `.env` (`dotenv`)                |
 | Documentação   | Contrato da API em `openapi.yaml` e testes manuais em `api.http`  |
+| Testes         | `node:test` (unitários e integração) e Playwright (ponta a ponta) |
 
 ## Funcionalidades
 
-- **Login e logout** de voluntários com e-mail e senha. O token JWT vale 8 horas, e o sistema volta ao login quando o token expira ou é alterado.
-- **Painel** com o total de doadores, de doações e de materiais recebidos, a categoria mais doada, as últimas doações e um gráfico de materiais por categoria.
-- **Doadores (CRUD completo):** listar, buscar, cadastrar, editar e excluir. O sistema impede e-mail repetido e a exclusão de quem já tem doações.
-- **Registrar doação** com um ou mais materiais do catálogo, agrupados por categoria. A gravação é feita em transação: ou a doação entra inteira, ou nada é gravado.
+Requisitos obrigatórios do PIE II:
+
+- **Login e logout** de voluntários com e-mail e senha. O token JWT vale 8 horas; quando ele expira, o sistema volta ao login com um aviso e, depois de entrar de novo, retorna à página em que a pessoa estava.
+- **Doadores (CRUD completo):** listar, buscar, cadastrar, editar e excluir. O sistema impede e-mail repetido (`409`) e a exclusão de quem já tem doações.
+- **Registrar doação** com um ou mais materiais do catálogo. A gravação é feita em transação: ou a doação entra inteira, ou nada é gravado.
 - **Listagem de doações** com doador, data, materiais, quantidades e observação.
 - **Validação** no navegador e de novo na API, com mensagens claras de sucesso e de erro.
 - **Proteção das rotas:** sem token válido, a API responde `401` a qualquer rota que não seja `/api/health` ou `/api/auth/login`.
-- **Segurança:** consultas parametrizadas (contra SQL injection), dados exibidos como texto (contra XSS) e senha guardada só como hash bcrypt.
-- **Interface responsiva:** menu lateral no computador e barra inferior no celular. Inclui estados de carregamento e de lista vazia.
-- **Indicador de saúde** no rodapé ("Status da API: ok · banco: ok"), herdado da Atividade 1.
+
+Recursos complementares (versão 2.0):
+
+- **Painel** com indicadores calculados dos registros reais (doadores, doações, materiais, categoria mais doada), evolução dos últimos 6 meses (materiais ou doações), resumo do mês comparado ao anterior, últimas doações, materiais por categoria e principais doadores. Os gráficos têm a opção "Ver dados em tabela".
+- **Doadores:** tabela com busca, filtros (com/sem doações, sem e-mail), ordenação, paginação, menu de ações por linha, formulário em painel lateral e detalhes com o histórico de doações de cada doador.
+- **Registro de doação:** resumo ao vivo, bloqueio de material repetido na mesma doação e confirmação com atalhos para "Registrar outra" ou "Ver doação".
+- **Doações:** busca, filtro por período (inclusive datas personalizadas) e categoria, ordenação, visualização em lista ou cartões, detalhes de cada doação e **exportação CSV** (abre no Excel).
+- **Configurações:** perfil (somente leitura), preferências (tema claro, escuro ou automático; menu recolhido; visualização padrão), dados da sessão e privacidade (o que fica guardado no navegador e como apagar).
+- **Páginas institucionais:** Sobre o Instituto, Central de ajuda (perguntas frequentes com busca), Termos de uso, Política de privacidade e Cookies e armazenamento. Abrem com ou sem login.
+- **Interface:** menu lateral agrupado e recolhível (gaveta no celular), trilha de navegação, rodapé com versão, links legais e status da API e do banco; responsiva de 360 px a telas largas; navegação por teclado, foco visível, textos alternativos e respeito a "reduzir movimento".
 
 ## Pré-requisitos
 
@@ -125,7 +134,7 @@ Abra **<http://localhost:5173>** e entre com o usuário de demonstração.
 | -------------------------------- | ------------- |
 | `voluntario@caminhosdosaber.org` | `caminhos123` |
 
-A tela de login tem o botão **Preencher automaticamente** com esses dados. É uma conta fictícia, criada para avaliação. O banco guarda apenas o hash bcrypt da senha. Para trocar a senha, gere um novo hash com `node server/gerar-hash.js NOVA_SENHA` e substitua o valor de `senha_hash` em `database/seed.sql`.
+A tela de login tem o botão **Preencher automaticamente** com esses dados. É uma conta fictícia, criada apenas como **recurso acadêmico** para a avaliação: não deve ser usada em uma eventual implantação de produção. O banco guarda apenas o hash bcrypt da senha. Para trocar a senha, gere um novo hash com `node server/gerar-hash.js NOVA_SENHA` e substitua o valor de `senha_hash` em `database/seed.sql`.
 
 ## Variáveis de ambiente
 
@@ -146,14 +155,34 @@ O arquivo `.env` não vai para o GitHub (está no `.gitignore`). Só o modelo `.
 | ---------------- | ------------------- | ------ | -------------------------------------------- |
 | GET              | `/api/health`       | não    | Status da API e da conexão com o banco       |
 | POST             | `/api/auth/login`   | não    | Confere e-mail e senha e devolve o token JWT |
+| GET              | `/api/auth/perfil`  | sim    | Dados do voluntário e datas da sessão        |
 | GET, POST        | `/api/doadores`     | sim    | Lista e cadastra doadores                    |
 | GET, PUT, DELETE | `/api/doadores/:id` | sim    | Busca, edita e exclui um doador              |
 | GET              | `/api/itens`        | sim    | Catálogo de materiais por categoria          |
 | GET, POST        | `/api/doacoes`      | sim    | Lista doações e registra doação com itens    |
 
-As rotas protegidas exigem o cabeçalho `Authorization: Bearer <token>`. Os erros seguem o formato `{ "erro": "mensagem" }`, com os códigos `400` (dados inválidos), `401` (sem token ou token inválido), `404` (não encontrado), `409` (conflito: e-mail repetido ou doador com doações) e `500` (erro interno).
+As rotas protegidas exigem o cabeçalho `Authorization: Bearer <token>`. Os erros seguem o formato `{ "erro": "mensagem" }`, com os códigos `400` (dados inválidos ou JSON malformado), `401` (sem token ou token inválido), `404` (não encontrado), `409` (conflito: e-mail repetido ou doador com doações), `413` (corpo maior que 20 KB), `429` (muitas tentativas de login) e `500` (erro interno).
 
 O contrato completo está em [`openapi.yaml`](openapi.yaml), que pode ser aberto no Swagger Editor. Os testes manuais estão em [`api.http`](api.http) (extensão **REST Client** do VS Code).
+
+## Segurança
+
+- Senhas guardadas apenas como hash **bcrypt**; o login responde a mesma mensagem para e-mail inexistente e senha errada.
+- Token **JWT HS256** com algoritmo fixado na verificação e validade de 8 horas. A API não inicia sem `JWT_SECRET` e avisa se ele tiver menos de 32 caracteres.
+- **Limite de tentativas:** 5 falhas de login para o mesmo e-mail e IP bloqueiam novas tentativas por 15 minutos (`429`). O controle fica na memória da API.
+- Consultas **parametrizadas** (contra SQL injection) e transação no registro de doações.
+- Cabeçalhos de segurança em todas as respostas (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Cache-Control: no-store`), sem `X-Powered-By`, e corpo JSON limitado a 20 KB.
+- No frontend: **Content Security Policy** sem scripts de terceiros, dados exibidos como texto (contra XSS), exportação CSV protegida contra fórmulas maliciosas e nenhum rastreador, cookie ou serviço externo.
+- O sistema não coleta CPF nem endereço: só nome, e-mail e telefone opcionais dos doadores.
+
+## Limitações conhecidas
+
+- É um **protótipo acadêmico**: roda localmente, por HTTP, sem HTTPS, sem backup automático e sem servidor na internet.
+- Há um único perfil de acesso (voluntário). Não existem cadastro de voluntários, troca de senha nem recuperação de senha pela interface.
+- O token fica no `localStorage` do navegador. Em uma implantação real, o recomendado seria cookie `HttpOnly` com proteção CSRF.
+- O bloqueio de tentativas de login fica na memória e é zerado quando a API reinicia.
+- O Instituto é **conceitual** e todos os dados são fictícios. Os documentos legais descrevem o funcionamento do protótipo e não substituem uma análise jurídica; o projeto não declara conformidade integral com a LGPD.
+- **A conta de demonstração é apenas um recurso acadêmico.** Em uma implantação de produção, ela deve ser removida e substituída por contas reais com senhas fortes, e o `JWT_SECRET` deve ser trocado.
 
 ## Banco de dados
 
@@ -178,33 +207,50 @@ Para restaurar: `mysql -u root -p caminhos_do_saber < backup.sql` (no PowerShell
 
 ## Comandos úteis
 
-| Comando         | O que faz                                              |
-| --------------- | ------------------------------------------------------ |
-| `npm run banco` | Recria o banco e carrega os dados de demonstração      |
-| `npm run api`   | Inicia a API (reinicia sozinha ao salvar arquivos)     |
-| `npm run dev`   | Inicia o frontend com Vite+                            |
-| `npm run check` | Confere formatação e lint (`vp check`)                 |
-| `npm run build` | Gera a versão de produção do frontend na pasta `dist/` |
+| Comando            | O que faz                                                |
+| ------------------ | -------------------------------------------------------- |
+| `npm run banco`    | Recria o banco e carrega os dados de demonstração        |
+| `npm run api`      | Inicia a API (reinicia sozinha ao salvar arquivos)       |
+| `npm run dev`      | Inicia o frontend com Vite+                              |
+| `npm test`         | Testes unitários das regras de validação (sem banco)     |
+| `npm run test:api` | Testes de integração da API (exigem banco e API rodando) |
+| `npm run check`    | Confere formatação, lint e tipos (`vp check`)            |
+| `npm run build`    | Gera a versão de produção do frontend na pasta `dist/`   |
+
+## Testes
+
+1. **Unitários** (`npm test`): 6 testes das regras de validação de doadores e doações. Não precisam de banco.
+2. **Integração da API** (`npm run test:api`): 15 testes com a API e o banco rodando, incluindo o roteiro da Aula 4 (login, `401` sem token, CRUD, `409`, doação com itens, transação desfeita em caso de erro, perfil, cabeçalhos de segurança, `413`/`400` e bloqueio `429`). Eles registram uma doação de teste: rode `npm run banco` depois.
+3. **Ponta a ponta** (opcional, `tests/e2e.py`): 30 verificações no navegador com Playwright (login, sessão expirada, CRUD de doadores, registro de doação, filtros, CSV, preferências, páginas públicas e menu no celular). Requer Python e `pip install playwright` seguido de `playwright install chromium`; com API e frontend rodando, execute `python tests/e2e.py` e depois `npm run banco`.
 
 ## Estrutura
 
 ```
 database/          schema.sql (cria o banco) e seed.sql (dados de demonstração)
 server/            API Express
-  index.js         rotas públicas, middleware de autenticação e tratamento de erros
+  index.js         rotas públicas, cabeçalhos, autenticação e tratamento de erros
+  auth.js          login, perfil e middleware que exige o token
+  seguranca.js     cabeçalhos de segurança e limite de tentativas de login
   db.js            conexão (pool) com o MySQL
-  auth.js          POST /api/auth/login e middleware que exige o token
   validacao.js     regras de validação dos dados recebidos
   routes/          doadores.js, itens.js, doacoes.js
   criar-banco.js   script do "npm run banco"
   gerar-hash.js    gera hash bcrypt para senhas do seed
 src/               frontend
-  main.js          login ou sistema, menu e navegação pelo endereço depois do #
-  api.js           todas as chamadas à API, com o token no cabeçalho
-  ui.js            funções de apoio (elementos, mensagens, datas, confirmação)
+  main.js          rotas (endereço depois do #), proteção das páginas e sessão
+  layout.js        menu lateral, topo com trilha, rodapé e layout das páginas públicas
+  api.js           chamadas à API, token e controle da sessão
+  ui.js            componentes (botões, campos, janelas, painéis, menus, avisos)
+  dados.js         cálculos dos indicadores a partir dos registros
+  graficos.js      gráficos acessíveis em SVG, com tabela de dados
+  preferencias.js  tema, menu recolhido e visualização padrão
   icones.js        ícones SVG e a marca do Instituto
-  pages/           login.js, painel.js, doadores.js, doacoes.js
-  style.css        estilos mobile-first
+  config.js        versão e datas dos documentos
+  pages/           login, painel, doadores, nova-doacao, doacoes, configuracoes,
+                   sobre, ajuda, legais e conteudo-legal (textos dos documentos)
+  estilos/         tokens.css, base.css, componentes.css, layout.css, paginas.css
+public/            favicon.svg e tema.js (aplica o tema antes da página aparecer)
+tests/             validacao.test.js, api.test.js e e2e.py
 openapi.yaml       contrato da API
 api.http           testes manuais da API
 ```
@@ -221,3 +267,4 @@ api.http           testes manuais da API
 | A página mostra "Status da API: fora do ar"        | O terminal da API (`npm run api`) não está rodando                                |
 | Login sempre recusado                              | Rode `npm run banco` de novo para recriar o usuário de demonstração               |
 | A porta 3000 ou a 5173 já está em uso              | Feche o outro programa ou troque `PORT` no `.env` (e o proxy em `vite.config.ts`) |
+| Login: "Muitas tentativas"                         | Aguarde 15 minutos ou reinicie a API (`Ctrl+C` e `npm run api`)                   |

@@ -113,3 +113,22 @@ Authorization: Bearer {{token}}
 ### Excluir doador com doações: 409
 DELETE http://localhost:3000/api/doadores/1
 Authorization: Bearer {{token}}
+
+### Perfil do voluntário e datas da sessão (200)
+GET http://localhost:3000/api/auth/perfil
+Authorization: Bearer {{token}}
+
+### JSON malformado: 400
+POST http://localhost:3000/api/doadores
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nome": 
+
+### Proteção contra tentativas repetidas: envie 6 vezes seguidas.
+### Da 6ª em diante a resposta é 429 por 15 minutos (para este e-mail e IP).
+### Reiniciar a API libera o bloqueio, que fica só na memória.
+POST http://localhost:3000/api/auth/login
+Content-Type: application/json
+
+{ "email": "bloqueio@caminhosdosaber.org", "senha": "errada" }
