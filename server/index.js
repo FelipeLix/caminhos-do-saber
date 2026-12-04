@@ -5,14 +5,21 @@ import auth, { autenticar } from "./auth.js";
 import doadores from "./routes/doadores.js";
 import itens from "./routes/itens.js";
 import doacoes from "./routes/doacoes.js";
+import { cabecalhosSeguranca } from "./seguranca.js";
 
 if (!process.env.JWT_SECRET) {
   console.error("Defina JWT_SECRET no arquivo .env (veja o .env.example)");
   process.exit(1);
 }
+if (process.env.JWT_SECRET.length < 32) {
+  console.warn("Aviso: use um JWT_SECRET com pelo menos 32 caracteres aleatórios.");
+}
 
 const app = express();
-app.use(express.json());
+app.disable("x-powered-by"); // não anuncia que a API usa Express
+app.use(cabecalhosSeguranca);
+app.use(express.json({ limit: "20kb" }));
+// Sem CORS: o frontend chama a API pelo proxy do Vite (mesma origem).
 
 // Rotas públicas
 app.get("/api/health", async (req, res) => {
@@ -38,12 +45,16 @@ app.use("/api", (req, res) => {
   res.status(404).json({ erro: "Rota não encontrada" });
 });
 
-// Tratamento final de erros: qualquer erro não tratado nas rotas chega aqui
+// Tratamento final de erros: qualquer erro não tratado nas rotas chega aqui.
+// O log registra só método, rota e mensagem técnica; nunca o corpo da requisição.
 app.use((erro, req, res, _next) => {
   if (erro.type === "entity.parse.failed") {
     return res.status(400).json({ erro: "JSON inválido no corpo da requisição" });
   }
-  console.error(erro);
+  if (erro.type === "entity.too.large") {
+    return res.status(413).json({ erro: "Requisição grande demais" });
+  }
+  console.error(`[erro] ${req.method} ${req.originalUrl}: ${erro.code ?? ""} ${erro.message}`);
   res.status(500).json({ erro: "Erro interno do servidor" });
 });
 
