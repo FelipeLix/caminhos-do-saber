@@ -55,6 +55,15 @@ export const numero = (n) => numeroBR.format(n ?? 0);
 export const plural = (n, singular, pluralTexto) =>
   `${numero(n)} ${n === 1 ? singular : pluralTexto}`;
 
+// Unidade de medida concordando com a quantidade: 1 unidade, 3 unidades, 2 exemplares
+export function unidadeConcordada(quantidade, unidade) {
+  if (Number(quantidade) === 1) return unidade;
+  return /[rz]$/.test(unidade) ? `${unidade}es` : `${unidade}s`;
+}
+
+export const quantidadeComUnidade = (quantidade, unidade) =>
+  `${numero(quantidade)} ${unidadeConcordada(quantidade, unidade)}`;
+
 // "2026-10-22" vira "22/10/2026"
 export function formatarData(data) {
   if (!data) return "—";
