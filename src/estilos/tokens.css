@@ -1,0 +1,160 @@
+/* =========================================================================
+   Tokens de design do Instituto Caminhos do Saber
+   Paleta: azul-petróleo (confiança, educação) + âmbar (acolhimento) + neutros quentes (papel)
+   Todos os componentes usam estes tokens; nenhum componente define cores próprias.
+   ========================================================================= */
+:root {
+  /* Escala azul-petróleo (marca) */
+  --petroleo-50: #eef7f7;
+  --petroleo-100: #d5ecec;
+  --petroleo-200: #acd8d9;
+  --petroleo-300: #7bbcbe;
+  --petroleo-400: #4a9ea2;
+  --petroleo-500: #2b8287;
+  --petroleo-600: #1f6f78;
+  --petroleo-700: #195a61;
+  --petroleo-800: #16484e;
+  --petroleo-900: #11373c;
+
+  /* Escala âmbar (complementar) */
+  --ambar-50: #fef8ec;
+  --ambar-100: #fcecc9;
+  --ambar-200: #f9d78f;
+  --ambar-300: #f5c060;
+  --ambar-400: #f2a93b;
+  --ambar-500: #d98a16;
+  --ambar-600: #a86a0e;
+  --ambar-700: #7d4f0c;
+
+  /* Neutros quentes */
+  --areia-0: #ffffff;
+  --areia-25: #fdfbf7;
+  --areia-50: #faf6ee;
+  --areia-100: #f3eee4;
+  --areia-200: #e7e0d2;
+  --areia-300: #d4cbba;
+  --areia-500: #8a8273;
+  --tinta-600: #55606a;
+  --tinta-700: #3b4852;
+  --tinta-900: #1b2a33;
+
+  /* Tipografia */
+  --fonte: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fonte-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --t-xs: 0.75rem;
+  --t-sm: 0.8125rem;
+  --t-base: 0.9375rem;
+  --t-md: 1.0625rem;
+  --t-lg: 1.25rem;
+  --t-xl: 1.625rem;
+  --t-2xl: 2.125rem;
+  --peso-normal: 400;
+  --peso-medio: 550;
+  --peso-forte: 650;
+  --peso-titulo: 700;
+
+  /* Espaçamento (base 4px) */
+  --e-1: 0.25rem;
+  --e-2: 0.5rem;
+  --e-3: 0.75rem;
+  --e-4: 1rem;
+  --e-5: 1.25rem;
+  --e-6: 1.5rem;
+  --e-8: 2rem;
+  --e-10: 2.5rem;
+  --e-12: 3rem;
+
+  /* Raios, larguras e camadas */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 20px;
+  --r-total: 999px;
+  --menu-largura: 256px;
+  --menu-recolhido: 72px;
+  --topo-altura: 60px;
+  --leitura: 72ch;
+  --toque: 40px;
+  --z-topo: 20;
+  --z-menu: 40;
+  --z-popover: 60;
+  --z-toast: 80;
+
+  /* Movimento */
+  --curva: cubic-bezier(0.2, 0, 0, 1);
+  --rapido: 120ms;
+  --medio: 200ms;
+}
+
+/* ---------- Tema claro (padrão) ---------- */
+:root,
+:root[data-tema="claro"] {
+  color-scheme: light;
+  --fundo: var(--areia-50);
+  --superficie: var(--areia-0);
+  --superficie-2: var(--areia-25);
+  --superficie-3: var(--areia-100);
+  --borda: var(--areia-200);
+  --borda-forte: var(--areia-300);
+  --texto: var(--tinta-900);
+  --texto-2: var(--tinta-600);
+  --texto-3: #646e78;
+  --primaria: var(--petroleo-600);
+  --primaria-hover: var(--petroleo-700);
+  --primaria-texto: var(--petroleo-700);
+  --primaria-suave: var(--petroleo-50);
+  --primaria-suave-2: var(--petroleo-100);
+  --sobre-primaria: #ffffff;
+  --destaque: var(--ambar-400);
+  --destaque-texto: var(--ambar-700);
+  --destaque-suave: var(--ambar-50);
+  --sucesso: #1b7348;
+  --sucesso-suave: #e5f3ea;
+  --erro: #b42318;
+  --erro-suave: #fdecea;
+  --aviso: #8a5a0b;
+  --aviso-suave: #fdf3dc;
+  --foco: var(--ambar-400);
+  --grafico: var(--petroleo-600);
+  --grafico-suave: var(--petroleo-100);
+  --sombra-1: 0 1px 2px rgb(27 42 51 / 6%);
+  --sombra-2: 0 1px 2px rgb(27 42 51 / 5%), 0 6px 20px rgb(27 42 51 / 7%);
+  --sombra-3: 0 24px 60px rgb(27 42 51 / 22%);
+  --veu: rgb(27 42 51 / 42%);
+}
+
+/* ---------- Tema escuro (escolhido nas configurações) ---------- */
+:root[data-tema="escuro"] {
+  color-scheme: dark;
+  --fundo: #0e1618;
+  --superficie: #152024;
+  --superficie-2: #19262a;
+  --superficie-3: #1f2e33;
+  --borda: #26373c;
+  --borda-forte: #34494f;
+  --texto: #e6eef0;
+  --texto-2: #a8b7bb;
+  --texto-3: #8a9a9f;
+  --primaria: #2b8287;
+  --primaria-hover: #33939a;
+  --primaria-texto: #6cc3c7;
+  --primaria-suave: rgb(79 179 184 / 12%);
+  --primaria-suave-2: rgb(79 179 184 / 22%);
+  --sobre-primaria: #ffffff;
+  --destaque: var(--ambar-400);
+  --destaque-texto: #f5c060;
+  --destaque-suave: rgb(242 169 59 / 12%);
+  --sucesso: #5cc48f;
+  --sucesso-suave: rgb(92 196 143 / 12%);
+  --erro: #ff8a80;
+  --erro-suave: rgb(255 138 128 / 12%);
+  --aviso: #f5c060;
+  --aviso-suave: rgb(245 192 96 / 12%);
+  --foco: var(--ambar-300);
+  --grafico: #4fb3b8;
+  --grafico-suave: rgb(79 179 184 / 16%);
+  --sombra-1: 0 1px 2px rgb(0 0 0 / 30%);
+  --sombra-2: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 24px rgb(0 0 0 / 30%);
+  --sombra-3: 0 24px 60px rgb(0 0 0 / 55%);
+  --veu: rgb(0 0 0 / 55%);
+}
