@@ -11,7 +11,14 @@ import { telaNovaDoacao } from "./pages/nova-doacao.js";
 import { telaPainel } from "./pages/painel.js";
 import { telaSobre } from "./pages/sobre.js";
 import { aplicarTema } from "./preferencias.js";
-import { notificar } from "./ui.js";
+import {
+  confirmarDescarte,
+  haAlteracoesPendentes,
+  liberarAlteracoes,
+  limparNotificacoesDaTela,
+  notificar,
+  protegerTela,
+} from "./ui.js";
 
 // Cada endereço depois do # mostra uma tela.
 // publica: também pode ser aberta sem login (termos, privacidade, ajuda...)
@@ -50,6 +57,8 @@ const ROTAS = {
 const raiz = document.querySelector("#app");
 let moldura = null; // { tipo: "sistema" | "publico", conteudo, definirPagina }
 let avisoLogin = null;
+let enderecoAtual = location.hash; // usado para desfazer uma saída não confirmada
+let ignorarProximaTroca = false;
 
 // "#/doacoes?id=3" vira { caminho: "/doacoes", params: URLSearchParams }
 function lerEndereco() {
@@ -64,6 +73,23 @@ function encerrarSessao() {
 }
 
 async function navegar() {
+  if (ignorarProximaTroca) {
+    ignorarProximaTroca = false;
+    return;
+  }
+  // Dados preenchidos e não salvos: volta ao endereço anterior e pergunta antes de sair
+  if (location.hash !== enderecoAtual && lerToken() && haAlteracoesPendentes()) {
+    const destino = location.hash;
+    ignorarProximaTroca = true;
+    location.hash = enderecoAtual;
+    if (!(await confirmarDescarte())) return;
+    liberarAlteracoes();
+    location.hash = destino; // dispara navegar() de novo, agora sem pendências
+    return;
+  }
+  enderecoAtual = location.hash;
+  protegerTela(null);
+  limparNotificacoesDaTela();
   const { caminho, params } = lerEndereco();
   // Fecha janelas e menus abertos da tela anterior
   for (const dialogo of document.querySelectorAll("dialog[open]")) dialogo.close();
@@ -105,7 +131,7 @@ async function navegar() {
 
   if (logado) {
     if (moldura?.tipo !== "sistema") {
-      moldura = { tipo: "sistema", ...montarSistema(raiz, { aoSair: () => sairComAviso() }) };
+      moldura = { tipo: "sistema", ...montarSistema(raiz, { aoSair: () => void sairComAviso() }) };
     }
     const href = `#${caminho}`;
     moldura.definirPagina(href, [
@@ -128,7 +154,9 @@ async function navegar() {
   await rota.tela(conteudo, { params, logado, sair: sairComAviso });
 }
 
-function sairComAviso() {
+async function sairComAviso() {
+  if (haAlteracoesPendentes() && !(await confirmarDescarte())) return;
+  liberarAlteracoes();
   encerrarSessao();
   notificar("Você saiu do sistema. Até logo!", "info");
 }
@@ -155,6 +183,7 @@ function sessionStorageSeguro(chave) {
 // Token expirou durante o uso: volta ao login com aviso
 quandoSessaoExpirar(() => {
   avisoLogin = "Sua sessão expirou por segurança. Entre novamente para continuar.";
+  liberarAlteracoes();
   guardarDestino(location.hash);
   moldura = null;
   if (location.hash === "#/login") void navegar();
@@ -163,6 +192,31 @@ quandoSessaoExpirar(() => {
 
 aplicarTema();
 window.addEventListener("hashchange", () => void navegar());
+
+// Recarregar ou fechar a aba com dados não salvos: o navegador pede confirmação
+window.addEventListener("beforeunload", (evento) => {
+  if (lerToken() && haAlteracoesPendentes()) evento.preventDefault();
+});
+
+// Várias abas abertas: sair, entrar ou mudar o tema em uma aba vale para as outras
+window.addEventListener("storage", (evento) => {
+  if (evento.key === "caminhos_preferencias") {
+    aplicarTema();
+    return;
+  }
+  if (evento.key !== "caminhos_token" && evento.key !== null) return;
+  const naTelaDeLogin = ["#/login", "#/", ""].includes(location.hash);
+  if (!evento.newValue && moldura?.tipo === "sistema") {
+    liberarAlteracoes();
+    avisoLogin = "Sua sessão foi encerrada em outra aba. Entre novamente para continuar.";
+    moldura = null;
+    if (naTelaDeLogin) void navegar();
+    else location.hash = "#/login";
+  } else if (evento.newValue && naTelaDeLogin) {
+    vigiarSessao();
+    location.hash = "#/painel";
+  }
+});
 // Só agenda a expiração de uma sessão ainda válida; token vencido é tratado em navegar()
 if (lerToken() && sessaoValida()) vigiarSessao();
 void navegar();

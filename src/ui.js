@@ -150,24 +150,67 @@ export function alerta(texto, tipo = "erro", titulo) {
   );
 }
 
+// Falha ao carregar uma tela: mensagem clara e botão para tentar de novo (recarrega só a tela)
+export function erroCarregamento(erro, titulo) {
+  return el(
+    "div",
+    { class: "erro-carregamento" },
+    alerta(erro.message, "erro", titulo),
+    botao("Tentar novamente", {
+      variante: "secundario",
+      icone: "historico",
+      onclick: () => window.dispatchEvent(new HashChangeEvent("hashchange")),
+    }),
+  );
+}
+
 // ---------- Notificações (toast) ----------
 let regiaoToasts;
 export function notificar(texto, tipo = "sucesso") {
   if (!regiaoToasts) {
-    regiaoToasts = el("div", { class: "toasts", role: "status", "aria-live": "polite" });
+    regiaoToasts = el("div", { class: "toasts" });
     document.body.append(regiaoToasts);
   }
+  // A mesma mensagem já visível não se repete: só reinicia o tempo dela
+  const repetida = [...regiaoToasts.children].find(
+    (t) => t.dataset.texto === texto && t.dataset.tipo === tipo && !t.classList.contains("saindo"),
+  );
+  if (repetida) {
+    repetida.reiniciar();
+    return;
+  }
   const nomes = { sucesso: "ok", erro: "alerta", info: "info" };
+  // Erros são anunciados na hora pelo leitor de tela (alert); os demais, sem interromper (status)
   const toast = el(
     "div",
-    { class: `toast ${tipo}` },
+    {
+      class: `toast ${tipo}`,
+      role: tipo === "erro" ? "alert" : "status",
+      "data-texto": texto,
+      "data-tipo": tipo,
+    },
     ico(nomes[tipo]),
     el("p", { class: "toast-texto" }, texto),
   );
+  toast.criadoEm = Date.now();
+  let temporizador;
+  const duracao = tipo === "erro" ? 9000 : 4000;
   const fechar = () => {
+    clearTimeout(temporizador);
+    if (toast.classList.contains("saindo")) return;
     toast.classList.add("saindo");
     setTimeout(() => toast.remove(), 220);
   };
+  toast.fechar = fechar;
+  toast.reiniciar = () => {
+    clearTimeout(temporizador);
+    temporizador = setTimeout(fechar, duracao);
+  };
+  // Pausa enquanto o mouse ou o foco estão na notificação, para dar tempo de ler
+  toast.addEventListener("mouseenter", () => clearTimeout(temporizador));
+  toast.addEventListener("mouseleave", toast.reiniciar);
+  toast.addEventListener("focusin", () => clearTimeout(temporizador));
+  toast.addEventListener("focusout", toast.reiniciar);
   toast.append(
     el(
       "button",
@@ -181,19 +224,68 @@ export function notificar(texto, tipo = "sucesso") {
     ),
   );
   regiaoToasts.append(toast);
-  setTimeout(fechar, tipo === "erro" ? 7000 : 4500);
+  // No máximo três visíveis: a mais antiga sai primeiro
+  const ativas = [...regiaoToasts.children].filter((t) => !t.classList.contains("saindo"));
+  if (ativas.length > 3) ativas[0].fechar();
+  toast.reiniciar();
+}
+
+// Ao trocar de tela, confirmações da tela anterior saem; erros continuam até serem lidos.
+// Mensagens criadas há menos de 1 segundo ficam (ex.: "Você saiu do sistema" antes de ir ao login).
+export function limparNotificacoesDaTela() {
+  if (!regiaoToasts) return;
+  for (const toast of regiaoToasts.children) {
+    if (toast.dataset.tipo !== "erro" && Date.now() - toast.criadoEm > 1000) toast.fechar?.();
+  }
 }
 
 // ---------- Janelas ----------
 // Abre um <dialog> modal: o navegador cuida do foco preso, da tecla Esc e do retorno do foco
-function abrirDialogo(dialogo) {
+// alterado: função opcional que diz se há informações não salvas no diálogo.
+// Nesse caso, fechar (Esc, clique no fundo, X ou Cancelar) pede confirmação antes.
+function abrirDialogo(dialogo, { alterado } = {}) {
   document.body.append(dialogo);
+  dialogo.alterado = alterado ?? null;
+  dialogo.pedirFechamento = async (valor = "cancelar") => {
+    if (dialogo.alterado?.() && !(await confirmarDescarte())) return false;
+    dialogo.close(valor);
+    return true;
+  };
+  dialogo.addEventListener("cancel", (evento) => {
+    if (dialogo.alterado?.()) {
+      evento.preventDefault();
+      void dialogo.pedirFechamento();
+    }
+  });
   dialogo.addEventListener("close", () => setTimeout(() => dialogo.remove(), 50));
   dialogo.addEventListener("click", (evento) => {
-    if (evento.target === dialogo) dialogo.close("cancelar"); // clique no fundo escurecido
+    if (evento.target === dialogo) void dialogo.pedirFechamento(); // clique no fundo escurecido
   });
   dialogo.showModal();
   return dialogo;
+}
+
+export function confirmarDescarte() {
+  return confirmar({
+    titulo: "Descartar alterações?",
+    texto: "As informações preenchidas ainda não foram salvas e serão perdidas.",
+    botaoConfirmar: "Descartar",
+  });
+}
+
+// Proteção da tela atual contra saída com dados não salvos (ex.: registro de doação).
+// A tela registra uma função que diz se há alterações; o roteador consulta antes de sair.
+let protecaoTela = null;
+export function protegerTela(funcao) {
+  protecaoTela = funcao;
+}
+export function haAlteracoesPendentes() {
+  const emDialogo = [...document.querySelectorAll("dialog[open]")].some((d) => d.alterado?.());
+  return emDialogo || Boolean(protecaoTela?.());
+}
+export function liberarAlteracoes() {
+  protecaoTela = null;
+  for (const d of document.querySelectorAll("dialog[open]")) d.alterado = null;
 }
 
 // Confirmação: devolve true se a pessoa confirmar
@@ -261,7 +353,7 @@ export function janela({ titulo, conteudo, acoes = [], rotulo }) {
 }
 
 // Painel lateral (drawer) com cabeçalho, conteúdo rolável e rodapé de ações
-export function painelLateral({ titulo, subtitulo, conteudo, rodape = [] }) {
+export function painelLateral({ titulo, subtitulo, conteudo, rodape = [], alterado }) {
   const id = `painel-${Math.random().toString(36).slice(2, 8)}`;
   const dialogo = el(
     "dialog",
@@ -276,7 +368,7 @@ export function painelLateral({ titulo, subtitulo, conteudo, rodape = [] }) {
           type: "button",
           class: "btn btn-fantasma btn-icone",
           "aria-label": "Fechar painel",
-          onclick: () => dialogo.close(),
+          onclick: () => void dialogo.pedirFechamento(),
         },
         ico("fechar"),
       ),
@@ -284,7 +376,7 @@ export function painelLateral({ titulo, subtitulo, conteudo, rodape = [] }) {
     el("div", { class: "painel-conteudo" }, conteudo),
     rodape.length ? el("footer", { class: "painel-rodape" }, ...rodape) : null,
   );
-  return abrirDialogo(dialogo);
+  return abrirDialogo(dialogo, { alterado });
 }
 
 // ---------- Menu de ações (três pontos) ----------

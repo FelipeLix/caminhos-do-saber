@@ -74,9 +74,13 @@ async function atualizarStatus(status) {
 function vigiarStatus(status) {
   clearInterval(intervaloStatus);
   void atualizarStatus(status);
+  // A cada 60 s, só com a aba visível: aba em segundo plano não gera requisições
   intervaloStatus = setInterval(() => {
-    if (document.isConnected && status.isConnected) void atualizarStatus(status);
+    if (!document.hidden && status.isConnected) void atualizarStatus(status);
   }, 60000);
+  document.onvisibilitychange = () => {
+    if (!document.hidden && status.isConnected) void atualizarStatus(status);
+  };
 }
 
 function botaoTema() {
