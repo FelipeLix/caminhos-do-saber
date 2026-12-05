@@ -1,6 +1,6 @@
 import { Router } from "express";
 import db from "../db.js";
-import { validarDoador } from "../validacao.js";
+import { idValido, validarDoador } from "../validacao.js";
 
 const router = Router();
 // Colunas listadas em vez de SELECT *: a API entrega só o que a tela precisa (LGPD)
@@ -14,6 +14,12 @@ function lerDoador(corpo) {
     telefone: corpo.telefone ? String(corpo.telefone).trim() || null : null,
   };
 }
+
+// Recusa identificadores malformados antes de chegar ao banco ("1abc", "0", "-1")
+router.param("id", (req, res, next, id) => {
+  if (!idValido(id)) return res.status(400).json({ erro: "Identificador inválido" });
+  next();
+});
 
 // GET /api/doadores
 router.get("/", async (req, res) => {

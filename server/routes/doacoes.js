@@ -46,8 +46,10 @@ router.post("/", async (req, res) => {
   const erro = validarDoacao(req.body);
   if (erro) return res.status(400).json({ erro });
 
-  const { id_doador, data_doacao, itens } = req.body;
+  const { id_doador, data_doacao } = req.body;
   const observacao = req.body.observacao?.trim() || null;
+  // Só os campos esperados de cada item seguem para o banco e para a resposta
+  const itens = req.body.itens.map(({ id_item, quantidade }) => ({ id_item, quantidade }));
 
   const conexao = await db.getConnection();
   try {
