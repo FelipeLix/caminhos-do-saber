@@ -1008,3 +1008,9 @@
   width: 1.25rem;
   height: 1.25rem;
 }
+
+.erro-carregamento {
+  display: grid;
+  justify-items: start;
+  gap: var(--e-3);
+}
