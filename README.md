@@ -23,7 +23,7 @@ Substituir as planilhas e anotações em papel por um sistema web simples, em qu
 | -------------- | ----------------------------------------------------------------- |
 | Frontend       | HTML, CSS e JavaScript puro, com **Vite+** (`vp dev`, `vp build`) |
 | Backend (API)  | **Node.js** com **Express 5**, API REST em JSON                   |
-| Banco de dados | **MySQL 8** ou **MariaDB 10.6+**, acesso com `mysql2`             |
+| Banco de dados | **MariaDB** ou **MySQL 8** (ver Pré-requisitos), via `mysql2`     |
 | Autenticação   | **JWT** (`jsonwebtoken`) e senha com hash **bcrypt** (`bcryptjs`) |
 | Configuração   | Variáveis de ambiente no arquivo `.env` (`dotenv`)                |
 | Documentação   | Contrato da API em `openapi.yaml` e testes manuais em `api.http`  |
@@ -55,9 +55,15 @@ Recursos complementares (versões 2.0 e 2.1):
 ## Pré-requisitos
 
 1. **Node.js 22.18 ou mais recente** (recomendado: versão LTS em <https://nodejs.org>). Para conferir, rode `node -v`.
-2. **MySQL 8** ou **MariaDB 10.6+** rodando no computador. Qualquer uma destas opções serve:
+2. **MariaDB** ou **MySQL 8** rodando no computador. Compatibilidade do MariaDB:
+   - **MariaDB 10.11:** é o ambiente em que todos os testes foram efetivamente executados.
+   - **MariaDB 10.4** (incluído no XAMPP 8.x): a compatibilidade foi avaliada por análise do código (o projeto não usa recursos posteriores à 10.4), mas **ainda não foi validada por execução no Windows**.
+   - **MySQL 8** continua como alternativa documentada.
+
+   Qualquer uma destas opções serve para instalar:
    - **XAMPP** (<https://www.apachefriends.org>): abra o XAMPP Control Panel e clique em **Start** na linha **MySQL**. O usuário é `root` e, por padrão, não tem senha.
    - **MySQL Community Server** (<https://dev.mysql.com/downloads/>), com a senha de `root` definida na instalação.
+
 3. **Git**, para clonar o repositório (ou baixe o ZIP pelo botão **Code → Download ZIP** no GitHub).
 
 ## Como rodar
@@ -190,7 +196,7 @@ O contrato completo está em [`openapi.yaml`](openapi.yaml), que pode ser aberto
 - Os totais de materiais somam quantidades de unidades diferentes (unidade, kit, caixa, exemplar): uma caixa conta como 1. Eles indicam volume de registros, não contagem física de peças.
 - O campo de data usa o seletor nativo do navegador, que segue o idioma do navegador (em um navegador em inglês, aparece no formato mês/dia/ano). O valor gravado é sempre o mesmo.
 - Não há edição nem exclusão de doações pela interface: correções exigem acesso ao banco.
-- O projeto foi testado em Linux (Node.js 22, MariaDB 10.11 nos modos estrito e não estrito, Chrome). Os passos para Windows com XAMPP estão descritos, mas **não foram testados em um computador Windows**.
+- O projeto foi testado em Linux (Node.js 22, MariaDB 10.11 nos modos estrito e não estrito, Chrome). Os passos para Windows com XAMPP estão descritos, mas **não foram testados em um computador Windows**. A compatibilidade com o MariaDB 10.4 do XAMPP 8.x foi avaliada por análise do código, ainda sem validação por execução.
 - O Instituto é **conceitual** e todos os dados são fictícios. Os documentos legais descrevem o funcionamento do protótipo e não substituem uma análise jurídica; o projeto não declara conformidade integral com a LGPD.
 - **A conta de demonstração é apenas um recurso acadêmico.** Em uma implantação de produção, ela deve ser removida e substituída por contas reais com senhas fortes, e o `JWT_SECRET` deve ser trocado.
 
