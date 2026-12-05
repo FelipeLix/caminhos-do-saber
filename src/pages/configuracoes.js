@@ -280,7 +280,7 @@ export async function telaConfiguracoes(conteudo, { params, sair }) {
           ...[
             "A senha fica no banco apenas como hash bcrypt, nunca em texto.",
             "O token de acesso (JWT) é assinado e conferido pela API em todas as requisições, com validade de 8 horas.",
-            "Depois de 5 tentativas de login sem sucesso, novas tentativas ficam bloqueadas por 15 minutos.",
+            "Depois de 5 tentativas de login sem sucesso para o mesmo e-mail (ou 50 vindas do mesmo computador), novas tentativas ficam bloqueadas por 15 minutos.",
             "Ao sair, o token é apagado deste navegador imediatamente.",
           ].map((t) => el("li", {}, ico("check"), t)),
         ),

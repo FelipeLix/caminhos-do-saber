@@ -3,7 +3,6 @@ import { totalMateriais } from "../dados.js";
 import { cabecalhoPagina } from "../layout.js";
 import { lerPreferencias, salvarPreferencia } from "../preferencias.js";
 import {
-  alerta,
   baixarArquivo,
   botao,
   botaoLink,
@@ -24,6 +23,7 @@ import {
   vazio,
   quantidadeComUnidade,
   unidadeConcordada,
+  erroCarregamento,
 } from "../ui.js";
 
 const PERIODOS = {
@@ -82,6 +82,9 @@ export async function telaDoacoes(conteudo, { params }) {
   };
   let doacoes = [];
   let filtradas = [];
+  let paginaAtual = []; // só a página visível vai para a tela (com milhares de doações, a lista continua leve)
+  const POR_PAGINA = 20;
+  let pagina = 1;
 
   const busca = el("input", {
     class: "entrada",
@@ -188,9 +191,11 @@ export async function telaDoacoes(conteudo, { params }) {
       el(
         "div",
         { class: "cartao-corpo" },
-        alerta(erro.message, "erro", "Não foi possível carregar as doações"),
+        erroCarregamento(erro, "Não foi possível carregar as doações"),
       ),
     );
+    resumo.hidden = true;
+    exportar.disabled = true;
     return;
   }
 
@@ -260,7 +265,56 @@ export async function telaDoacoes(conteudo, { params }) {
       );
       return;
     }
-    resultado.replaceChildren(estado.visao === "cartoes" ? visaoCartoes() : visaoLista());
+    // Paginação igual nas duas visualizações (lista e cartões): mesmos filtros, mesma página
+    const paginas = Math.max(1, Math.ceil(filtradas.length / POR_PAGINA));
+    pagina = Math.min(pagina, paginas);
+    const primeira = (pagina - 1) * POR_PAGINA;
+    paginaAtual = filtradas.slice(primeira, primeira + POR_PAGINA);
+    resultado.replaceChildren(
+      estado.visao === "cartoes" ? visaoCartoes() : visaoLista(),
+      el(
+        "div",
+        { class: "paginacao" },
+        el(
+          "span",
+          { role: "status" },
+          `Mostrando ${primeira + 1}–${primeira + paginaAtual.length} de ${plural(filtradas.length, "doação", "doações")}`,
+        ),
+        paginas > 1
+          ? el(
+              "div",
+              { class: "acoes" },
+              botao("Anterior", {
+                variante: "secundario",
+                tamanho: "sm",
+                icone: "chevron_esq",
+                disabled: pagina === 1,
+                onclick: () => irParaPagina(pagina - 1),
+              }),
+              el("span", { class: "pagina-atual" }, `Página ${pagina} de ${paginas}`),
+              botao("Próxima", {
+                variante: "secundario",
+                tamanho: "sm",
+                icone: "chevron_dir",
+                disabled: pagina === paginas,
+                onclick: () => irParaPagina(pagina + 1),
+              }),
+            )
+          : null,
+      ),
+    );
+  }
+
+  function irParaPagina(numeroPagina) {
+    pagina = numeroPagina;
+    desenhar();
+    resultado.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  // Qualquer mudança de filtro ou ordem volta para a primeira página
+  function aplicarFiltros() {
+    pagina = 1;
+    desenhar();
   }
 
   // Visualização em lista (tabela responsiva)
@@ -292,7 +346,7 @@ export async function telaDoacoes(conteudo, { params }) {
         el(
           "tbody",
           {},
-          ...filtradas.map((d) =>
+          ...paginaAtual.map((d) =>
             el(
               "tr",
               {},
@@ -364,7 +418,7 @@ export async function telaDoacoes(conteudo, { params }) {
     return el(
       "ul",
       { class: "cartoes-doacoes" },
-      ...filtradas.map((d) =>
+      ...paginaAtual.map((d) =>
         el(
           "li",
           { class: "cartao-doacao" },
@@ -559,19 +613,24 @@ export async function telaDoacoes(conteudo, { params }) {
     de.value = "";
     ate.value = "";
     intervaloPersonalizado.hidden = true;
-    desenhar();
+    aplicarFiltros();
     busca.focus();
   }
 
+  // A busca espera uma pausa curta na digitação antes de filtrar
+  let esperaBusca;
   busca.addEventListener("input", () => {
-    estado.busca = busca.value;
-    desenhar();
+    clearTimeout(esperaBusca);
+    esperaBusca = setTimeout(() => {
+      estado.busca = busca.value;
+      aplicarFiltros();
+    }, 150);
   });
   periodo.addEventListener("change", () => {
     estado.periodo = periodo.value;
     intervaloPersonalizado.hidden = periodo.value !== "personalizado";
     if (!intervaloPersonalizado.hidden) de.focus();
-    desenhar();
+    aplicarFiltros();
   });
   for (const [controle, chave] of [
     [de, "de"],
@@ -579,16 +638,16 @@ export async function telaDoacoes(conteudo, { params }) {
   ]) {
     controle.addEventListener("change", () => {
       estado[chave] = controle.value;
-      desenhar();
+      aplicarFiltros();
     });
   }
   categoria.addEventListener("change", () => {
     estado.categoria = categoria.value;
-    desenhar();
+    aplicarFiltros();
   });
   ordem.addEventListener("change", () => {
     estado.ordem = ordem.value;
-    desenhar();
+    aplicarFiltros();
   });
   limpar.addEventListener("click", limparFiltros);
   exportar.addEventListener("click", exportarCSV);

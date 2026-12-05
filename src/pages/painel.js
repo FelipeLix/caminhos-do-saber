@@ -9,7 +9,6 @@ import {
 import { graficoBarras, graficoColunas } from "../graficos.js";
 import { cabecalhoPagina } from "../layout.js";
 import {
-  alerta,
   botaoLink,
   dataExtensa,
   el,
@@ -20,6 +19,7 @@ import {
   numero,
   plural,
   vazio,
+  erroCarregamento,
 } from "../ui.js";
 
 // Painel: visão geral calculada a partir dos registros reais do banco
@@ -58,7 +58,7 @@ export async function telaPainel(conteudo) {
   try {
     [doadores, doacoes] = await Promise.all([listarDoadores(), listarDoacoes()]);
   } catch (erro) {
-    corpo.replaceChildren(alerta(erro.message, "erro", "Não foi possível carregar o painel"));
+    corpo.replaceChildren(erroCarregamento(erro, "Não foi possível carregar o painel"));
     return;
   }
 
@@ -94,8 +94,8 @@ export async function telaPainel(conteudo) {
       rotulo: "Materiais recebidos",
       valor: numero(materiais),
       detalhe: doacoes.length
-        ? `Média de ${numero(Math.round(materiais / doacoes.length))} por doação`
-        : "Somando todas as doações",
+        ? `Soma das quantidades · média de ${numero(Math.round(materiais / doacoes.length))} por doação`
+        : "Soma das quantidades doadas",
       cor: "verde",
     }),
     indicador({
@@ -284,7 +284,11 @@ export async function telaPainel(conteudo) {
         "div",
         {},
         el("h2", { id: "titulo-categorias" }, "Materiais por categoria"),
-        el("p", { class: "descricao" }, `${numero(materiais)} materiais no total`),
+        el(
+          "p",
+          { class: "descricao" },
+          `${numero(materiais)} no total, somando unidades, kits, caixas e exemplares`,
+        ),
       ),
     ),
     el(

@@ -43,7 +43,7 @@ export const DOCUMENTOS = {
         id: "credenciais",
         titulo: "Proteção das credenciais",
         html: `<p>A senha é pessoal e não deve ser compartilhada. O sistema guarda apenas uma versão cifrada da senha (hash bcrypt), nunca a senha em si.</p>
-<p>Por segurança, depois de <strong>5 tentativas de login sem sucesso</strong> para o mesmo e-mail, novas tentativas ficam bloqueadas por 15 minutos.</p>`,
+<p>Por segurança, depois de <strong>5 tentativas de login sem sucesso</strong> para o mesmo e-mail a partir do mesmo computador, novas tentativas ficam bloqueadas por 15 minutos. O mesmo acontece depois de 50 tentativas sem sucesso vindas de um mesmo computador, com quaisquer e-mails.</p>`,
       },
       {
         id: "uso-indevido",
@@ -65,7 +65,7 @@ export const DOCUMENTOS = {
         id: "limitacoes",
         titulo: "Limitações do ambiente de demonstração",
         html: `<ul>
-<li>Os dados de demonstração podem ser apagados e recriados a qualquer momento com o comando <code>npm run banco</code>.</li>
+<li>Os dados de demonstração podem ser apagados e recriados a qualquer momento com o comando <code>npm run banco:recriar</code>.</li>
 <li>O ambiente local usa HTTP sem certificado (sem HTTPS), adequado apenas para testes.</li>
 <li>Existe um único perfil de acesso (voluntário), sem níveis de permissão diferentes.</li>
 </ul>`,
@@ -122,7 +122,7 @@ export const DOCUMENTOS = {
 <li>Senhas armazenadas apenas como hash <strong>bcrypt</strong>.</li>
 <li>Acesso por token <strong>JWT</strong> assinado (algoritmo HS256), com validade de 8 horas, conferido pela API a cada requisição.</li>
 <li>Todas as rotas de dados exigem token; sem ele, a API responde 401.</li>
-<li>Limite de 5 tentativas de login sem sucesso por e-mail, com bloqueio de 15 minutos.</li>
+<li>Limite de tentativas de login sem sucesso (5 por e-mail e 50 por computador), com bloqueio de 15 minutos.</li>
 <li>Consultas ao banco parametrizadas (proteção contra SQL injection).</li>
 <li>Dados exibidos como texto puro na interface e política de segurança de conteúdo (CSP), reduzindo o risco de XSS.</li>
 <li>Validação dos dados no navegador e novamente na API.</li>
@@ -143,7 +143,7 @@ export const DOCUMENTOS = {
 <li>Os registros permanecem no banco até serem excluídos por um voluntário.</li>
 <li>Doadores <strong>sem doações</strong> podem ser excluídos a qualquer momento pela tela de doadores.</li>
 <li>Doadores <strong>com doações</strong> não podem ser excluídos, para preservar o histórico; seus dados de contato podem ser editados ou apagados (e-mail e telefone são opcionais).</li>
-<li>Não há exclusão automática por prazo. No ambiente de demonstração, todo o banco pode ser recriado com <code>npm run banco</code>.</li>
+<li>Não há exclusão automática por prazo. No ambiente de demonstração, todo o banco pode ser recriado com <code>npm run banco:recriar</code>.</li>
 </ul>`,
       },
       {

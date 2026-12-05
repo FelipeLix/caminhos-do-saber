@@ -13,7 +13,7 @@ const TOPICOS = [
       },
       {
         p: "O que é o ambiente de demonstração?",
-        r: `<p>É uma instalação do sistema com dados <strong>fictícios</strong> (6 doadores e 5 doações) e um usuário de teste. Ele serve para avaliar o funcionamento. Não cadastre dados pessoais reais. Para recriar os dados originais, rode <code>npm run banco</code>.</p>`,
+        r: `<p>É uma instalação do sistema com dados <strong>fictícios</strong> (6 doadores e 5 doações) e um usuário de teste. Ele serve para avaliar o funcionamento. Não cadastre dados pessoais reais. Para recriar os dados originais, rode <code>npm run banco:recriar</code>.</p>`,
       },
     ],
   },
@@ -56,7 +56,7 @@ const TOPICOS = [
     perguntas: [
       {
         p: "Como interpreto os indicadores do painel?",
-        r: `<ul><li><strong>Doações registradas</strong> conta quantas vezes alguém doou.</li><li><strong>Materiais recebidos</strong> soma as quantidades de todos os itens (uma doação pode ter vários materiais).</li><li><strong>Evolução mensal</strong> usa a data de cada doação; alterne entre materiais e doações.</li><li><strong>Resumo do mês</strong> compara o mês atual com o anterior em números absolutos.</li></ul><p>Todos os números são calculados a partir dos registros do banco, sem metas ou estimativas.</p>`,
+        r: `<ul><li><strong>Doações registradas</strong> conta quantas vezes alguém doou.</li><li><strong>Materiais recebidos</strong> soma as quantidades registradas de todos os itens. Como o catálogo usa unidades de medida diferentes (unidade, kit, caixa, exemplar), o total não representa necessariamente o número de objetos físicos: uma caixa conta como 1.</li><li><strong>Evolução mensal</strong> usa a data de cada doação; alterne entre materiais e doações.</li><li><strong>Resumo do mês</strong> compara o mês atual com o anterior em números absolutos.</li></ul><p>Todos os números são calculados a partir dos registros do banco, sem metas ou estimativas.</p>`,
       },
     ],
   },
@@ -69,7 +69,7 @@ const TOPICOS = [
       },
       {
         p: "Errei a senha várias vezes e fui bloqueado. E agora?",
-        r: `<p>Depois de 5 tentativas sem sucesso para o mesmo e-mail, o login fica bloqueado por 15 minutos. Aguarde e tente de novo com a senha correta.</p>`,
+        r: `<p>Depois de 5 tentativas sem sucesso para o mesmo e-mail (ou 50 vindas do mesmo computador, com e-mails diferentes), o login fica bloqueado por 15 minutos. Aguarde e tente de novo com a senha correta. Em ambiente de teste, reiniciar a API também libera o bloqueio.</p>`,
       },
       {
         p: "Como mudo para o tema escuro?",

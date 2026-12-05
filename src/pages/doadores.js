@@ -28,6 +28,7 @@ import {
   painelLateral,
   plural,
   vazio,
+  erroCarregamento,
 } from "../ui.js";
 
 const POR_PAGINA = 8;
@@ -112,7 +113,7 @@ export async function telaDoadores(conteudo, { params }) {
         el(
           "div",
           { class: "cartao-corpo" },
-          alerta(erro.message, "erro", "Não foi possível carregar os doadores"),
+          erroCarregamento(erro, "Não foi possível carregar os doadores"),
         ),
       );
       return false;
@@ -336,6 +337,10 @@ export async function telaDoadores(conteudo, { params }) {
     nome.value = doador?.nome ?? "";
     email.value = doador?.email ?? "";
     telefone.value = doador?.telefone ?? "";
+    // Valores iniciais: fechar o painel depois de mudar algo pede confirmação
+    const inicial = [nome.value, email.value, telefone.value].join("\u0000");
+    const alterado = () => [nome.value, email.value, telefone.value].join("\u0000") !== inicial;
+    let enviando = false;
     const mensagem = el("div");
     const salvar = botao(editando ? "Salvar alterações" : "Cadastrar doador", {
       icone: "check",
@@ -366,8 +371,12 @@ export async function telaDoadores(conteudo, { params }) {
       titulo: editando ? "Editar doador" : "Novo doador",
       subtitulo: editando ? doador.nome : "Preencha os dados de contato do doador.",
       conteudo: form,
+      alterado,
       rodape: [
-        botao("Cancelar", { variante: "secundario", onclick: () => painel.close() }),
+        botao("Cancelar", {
+          variante: "secundario",
+          onclick: () => void painel.pedirFechamento(),
+        }),
         salvar,
       ],
     });
@@ -393,6 +402,8 @@ export async function telaDoadores(conteudo, { params }) {
         valido = false;
       }
       if (!valido) return void form.querySelector("[aria-invalid='true']")?.focus();
+      if (enviando) return; // evita dois cadastros iguais com Enter ou clique repetido
+      enviando = true;
 
       salvar.disabled = true;
       salvar.classList.add("carregando");
@@ -409,6 +420,7 @@ export async function telaDoadores(conteudo, { params }) {
         else mensagem.replaceChildren(alerta(erro.message, "erro"));
         form.querySelector("[aria-invalid='true']")?.focus();
       } finally {
+        enviando = false;
         salvar.disabled = false;
         salvar.classList.remove("carregando");
       }

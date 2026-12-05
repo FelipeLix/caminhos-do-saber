@@ -144,6 +144,7 @@ export function telaLogin(raiz, { aviso, aoEntrar }) {
       return;
     }
 
+    if (botaoEntrar.disabled) return; // uma tentativa por vez, mesmo com Enter repetido
     botaoEntrar.disabled = true;
     botaoEntrar.classList.add("carregando");
     botaoEntrar.setAttribute("aria-busy", "true");

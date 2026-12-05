@@ -12,11 +12,12 @@ import {
   hoje,
   ico,
   janela,
-  notificar,
   numero,
   plural,
+  protegerTela,
   vazio,
   quantidadeComUnidade,
+  erroCarregamento,
 } from "../ui.js";
 
 // Registrar doação: formulário à esquerda e resumo em tempo real à direita
@@ -39,7 +40,7 @@ export async function telaNovaDoacao(conteudo, { params }) {
   try {
     [doadores, catalogo] = await Promise.all([listarDoadores(), listarItens()]);
   } catch (erro) {
-    area.replaceChildren(alerta(erro.message, "erro", "Não foi possível carregar o formulário"));
+    area.replaceChildren(erroCarregamento(erro, "Não foi possível carregar o formulário"));
     return;
   }
 
@@ -73,6 +74,7 @@ export async function telaNovaDoacao(conteudo, { params }) {
     name: "data_doacao",
     type: "date",
     required: true,
+    min: "2000-01-01",
     max: hoje(),
   });
   data.value = hoje();
@@ -93,6 +95,16 @@ export async function telaNovaDoacao(conteudo, { params }) {
     class: "btn btn-secundario adicionar-material",
   });
   const registrar = botao("Registrar doação", { icone: "check", type: "submit" });
+  const QUANTIDADE_MAXIMA = 100000; // mesmo limite da API
+  let enviando = false;
+  let salvo = false;
+  // Sair da tela com dados preenchidos e não registrados pede confirmação
+  protegerTela(() => {
+    if (salvo) return false;
+    const algumMaterial = lerItens().some((i) => i.id_item);
+    const doadorEscolhido = doador.value && doador.value !== String(preSelecionado || "");
+    return Boolean(doadorEscolhido || observacao.value.trim() || algumMaterial);
+  });
 
   const preSelecionado = Number(params.get("doador"));
   if (doadores.some((d) => d.id_doador === preSelecionado)) doador.value = String(preSelecionado);
@@ -355,6 +367,9 @@ export async function telaNovaDoacao(conteudo, { params }) {
     } else if (doacao.data_doacao > hoje()) {
       erroCampo(data, "A data da doação não pode estar no futuro.");
       ok = false;
+    } else if (doacao.data_doacao < "2000-01-01") {
+      erroCampo(data, "A data da doação deve ser a partir de 01/01/2000.");
+      ok = false;
     }
     const problemas = [];
     doacao.itens.forEach((item, i) => {
@@ -362,11 +377,16 @@ export async function telaNovaDoacao(conteudo, { params }) {
       const select = linha.querySelector("select");
       const qtd = linha.querySelector("input");
       select.toggleAttribute("aria-invalid", !item.id_item);
-      const qtdInvalida = !Number.isInteger(item.quantidade) || item.quantidade < 1;
+      const qtdInvalida =
+        !Number.isInteger(item.quantidade) ||
+        item.quantidade < 1 ||
+        item.quantidade > QUANTIDADE_MAXIMA;
       qtd.toggleAttribute("aria-invalid", qtdInvalida);
       if (!item.id_item) problemas.push(`Linha ${i + 1}: selecione o material.`);
       if (qtdInvalida)
-        problemas.push(`Linha ${i + 1}: a quantidade deve ser um número inteiro maior que zero.`);
+        problemas.push(
+          `Linha ${i + 1}: a quantidade deve ser um número inteiro entre 1 e ${numero(QUANTIDADE_MAXIMA)}.`,
+        );
     });
     for (const elemento of linhas.querySelectorAll("[aria-invalid]"))
       elemento.setAttribute("aria-invalid", "true");
@@ -390,22 +410,26 @@ export async function telaNovaDoacao(conteudo, { params }) {
       form.querySelector("[aria-invalid='true']")?.focus();
       return;
     }
+    if (enviando) return; // evita registro duplicado com Enter ou clique repetido
+    enviando = true;
     registrar.disabled = true;
     registrar.classList.add("carregando");
     try {
       const nova = await registrarDoacao(doacao);
-      notificar(`Doação nº ${nova.id_doacao} registrada.`);
+      salvo = true; // a janela de confirmação já informa o sucesso; sem notificação repetida
       confirmarSucesso(nova, doador.selectedOptions[0].textContent);
     } catch (erro) {
       mensagem.replaceChildren(alerta(erro.message, "erro", "A doação não foi registrada"));
       mensagem.scrollIntoView({ block: "center", behavior: "smooth" });
     } finally {
+      enviando = false;
       registrar.disabled = false;
       registrar.classList.remove("carregando");
     }
   });
 
   function reiniciar() {
+    salvo = false;
     form.reset();
     data.value = hoje();
     linhas.replaceChildren();
