@@ -27,9 +27,10 @@ app.get("/api/health", async (req, res) => {
     await db.execute("SELECT 1");
     res.json({ status: "ok", banco: "ok", timestamp: new Date().toISOString() });
   } catch {
+    // A API responde, mas sem banco não consegue atender: 503 (serviço indisponível)
     res
-      .status(500)
-      .json({ status: "ok", banco: "sem conexão", timestamp: new Date().toISOString() });
+      .status(503)
+      .json({ status: "indisponivel", banco: "sem conexão", timestamp: new Date().toISOString() });
   }
 });
 app.use("/api/auth", auth);
@@ -45,6 +46,16 @@ app.use("/api", (req, res) => {
   res.status(404).json({ erro: "Rota não encontrada" });
 });
 
+// Falhas de conexão com o MySQL (servidor parado, conexão perdida, banco inexistente)
+const ERROS_CONEXAO_BANCO = new Set([
+  "ECONNREFUSED",
+  "ETIMEDOUT",
+  "ENOTFOUND",
+  "PROTOCOL_CONNECTION_LOST",
+  "ER_BAD_DB_ERROR",
+  "ER_ACCESS_DENIED_ERROR",
+]);
+
 // Tratamento final de erros: qualquer erro não tratado nas rotas chega aqui.
 // O log registra só método, rota e mensagem técnica; nunca o corpo da requisição.
 app.use((erro, req, res, _next) => {
@@ -55,6 +66,11 @@ app.use((erro, req, res, _next) => {
     return res.status(413).json({ erro: "Requisição grande demais" });
   }
   console.error(`[erro] ${req.method} ${req.originalUrl}: ${erro.code ?? ""} ${erro.message}`);
+  if (ERROS_CONEXAO_BANCO.has(erro.code)) {
+    return res
+      .status(503)
+      .json({ erro: "Banco de dados indisponível. Verifique se o MySQL está em execução." });
+  }
   res.status(500).json({ erro: "Erro interno do servidor" });
 });
 

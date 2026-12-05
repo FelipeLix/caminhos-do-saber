@@ -22,11 +22,10 @@ router.post("/login", async (req, res) => {
 
   const [linhas] = await db.execute(
     "SELECT id_usuario, nome, email, senha_hash FROM usuario WHERE email = ?",
-    [String(req.body.email).trim()],
+    [req.body.email.trim()],
   );
   const usuario = linhas[0];
-  const senhaConfere =
-    usuario && (await bcrypt.compare(String(req.body.senha), usuario.senha_hash));
+  const senhaConfere = usuario && (await bcrypt.compare(req.body.senha, usuario.senha_hash));
   // Mesma mensagem para e-mail inexistente e senha errada: não revela quem está cadastrado
   if (!senhaConfere) {
     registrarFalha(req);
