@@ -1,7 +1,7 @@
 // Testes de integração da API: exigem o banco criado (npm run banco) e a API rodando (npm run api).
 // Rode com: npm run test:api
 // Atenção: estes testes registram uma doação de teste no banco.
-// Para voltar aos dados de demonstração originais, rode npm run banco depois.
+// Para voltar aos dados de demonstração originais, rode npm run banco:recriar depois.
 import { before, test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -27,7 +27,7 @@ before(async () => {
   const r = await chamar("POST", "/auth/login", { corpo: DEMO }).catch(() => null);
   if (!r) throw new Error(`API fora do ar em ${API}. Rode npm run api antes dos testes.`);
   if (r.status !== 200)
-    throw new Error(`Login de demonstração falhou (${r.status}). Rode npm run banco.`);
+    throw new Error(`Login de demonstração falhou (${r.status}). Rode npm run banco:recriar.`);
   token = r.dados.token;
 });
 
@@ -195,4 +195,76 @@ test("login bloqueia após 5 tentativas erradas para o mesmo e-mail (429)", asyn
   assert.equal(r.status, 429);
   // outro e-mail (o de demonstração) continua funcionando
   assert.equal((await chamar("POST", "/auth/login", { corpo: DEMO })).status, 200);
+});
+
+// ---------- Regressões da auditoria 2.1 ----------
+test("id malformado na URL responde 400 e não altera nenhum doador", async () => {
+  const antes = (await chamar("GET", "/doadores/1", { token })).dados;
+  for (const id of ["1abc", "0", "-1", "1.5"]) {
+    const r = await chamar("PUT", `/doadores/${id}`, { token, corpo: { nome: "Não deve gravar" } });
+    assert.equal(r.status, 400, id);
+  }
+  assert.equal((await chamar("DELETE", "/doadores/1abc", { token })).status, 400);
+  assert.deepEqual((await chamar("GET", "/doadores/1", { token })).dados, antes);
+});
+
+test("doações com valores fora das regras são recusadas com 400 (nunca 500)", async () => {
+  const antes = (await chamar("GET", "/doacoes", { token })).dados.length;
+  const base = { id_doador: 1, data_doacao: "2026-01-10", itens: [{ id_item: 1, quantidade: 1 }] };
+  const casos = [
+    { ...base, observacao: { x: 1 } },
+    { ...base, itens: [{ id_item: 1, quantidade: 99999999999 }] },
+    { ...base, itens: [{ id_item: 1, quantidade: 2.5 }] },
+    { ...base, data_doacao: "2999-01-01" },
+    { ...base, data_doacao: "1900-01-01" },
+    { ...base, id_doador: "1" },
+  ];
+  for (const corpo of casos) {
+    const r = await chamar("POST", "/doacoes", { token, corpo });
+    assert.equal(r.status, 400, JSON.stringify(corpo));
+  }
+  assert.equal((await chamar("GET", "/doacoes", { token })).dados.length, antes);
+});
+
+test("campos inesperados são ignorados e tipos errados recusados", async () => {
+  const r = await chamar("POST", "/doadores", {
+    token,
+    corpo: {
+      nome: "  Campos Extras  ",
+      email: " extras@exemplo.com ",
+      id_doador: 999,
+      admin: true,
+    },
+  });
+  assert.equal(r.status, 201);
+  assert.equal(r.dados.nome, "Campos Extras");
+  assert.equal(r.dados.email, "extras@exemplo.com");
+  assert.notEqual(r.dados.id_doador, 999);
+  assert.equal(
+    (await chamar("POST", "/doadores", { token, corpo: { nome: "Tel", telefone: { a: 1 } } }))
+      .status,
+    400,
+  );
+  assert.equal((await chamar("DELETE", `/doadores/${r.dados.id_doador}`, { token })).status, 204);
+  assert.equal(
+    (await chamar("POST", "/auth/login", { corpo: { email: ["a"], senha: ["b"] } })).status,
+    400,
+  );
+});
+
+test("acentos e caracteres especiais são gravados e devolvidos sem alteração", async () => {
+  const nome = "Associação Pão & Letras — José D'Ávila <b>teste</b>";
+  const r = await chamar("POST", "/doadores", { token, corpo: { nome } });
+  assert.equal(r.status, 201);
+  const lido = await chamar("GET", `/doadores/${r.dados.id_doador}`, { token });
+  assert.equal(lido.dados.nome, nome);
+  await chamar("DELETE", `/doadores/${r.dados.id_doador}`, { token });
+});
+
+test("doação registrada mantém a data exata informada (sem conversão de fuso)", async () => {
+  const corpo = { id_doador: 2, data_doacao: "2026-03-01", itens: [{ id_item: 3, quantidade: 2 }] };
+  const r = await chamar("POST", "/doacoes", { token, corpo });
+  assert.equal(r.status, 201);
+  const lista = (await chamar("GET", "/doacoes", { token })).dados;
+  assert.equal(lista.find((d) => d.id_doacao === r.dados.id_doacao).data_doacao, "2026-03-01");
 });

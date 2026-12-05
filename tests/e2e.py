@@ -1,15 +1,15 @@
 """Teste de ponta a ponta da interface (opcional).
 
 Requisitos: Python 3.10+ e Playwright (pip install playwright && playwright install chromium).
-Com a API (npm run api) e o frontend (npm run dev) rodando e o banco recém-criado (npm run banco):
+Com a API (npm run api) e o frontend (npm run dev) rodando e o banco recém-criado (npm run banco:recriar):
 
     python tests/e2e.py                # usa http://localhost:5173
     python tests/e2e.py http://localhost:5173
 
-O teste cadastra e exclui um doador e registra uma doação. Rode "npm run banco" depois
+O teste cadastra e exclui um doador e registra uma doação. Rode "npm run banco:recriar" depois
 para voltar aos dados de demonstração. Para usar o Chrome instalado: CHROME_PATH=/caminho/do/chrome
 """
-import csv, io, os, re, sys
+import csv, io, json, os, re, sys
 from playwright.sync_api import sync_playwright, expect
 
 URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5173"
@@ -189,6 +189,122 @@ with sync_playwright() as p:
     m.wait_for_url("**/#/doadores")
     expect(m.locator(".menu-lateral")).not_to_be_in_viewport()
     passo("menu móvel navega e fecha")
+
+
+    # 10. Regressões da auditoria 2.1 (cada item reproduz um problema encontrado)
+    r = ctx.new_page(); r.on("pageerror", lambda e: erros.append(str(e)))
+    r.goto(f"{URL}/#/painel"); r.wait_for_url("**/#/painel")  # sessão já aberta pela aba móvel
+
+    # Notificação de uma tela não aparece na tela seguinte
+    r.goto(f"{URL}/#/doadores"); r.get_by_role("button", name="Novo doador").click()
+    r.locator("#form-doador [name=nome]").fill("Notificação Teste")
+    r.get_by_role("button", name="Cadastrar doador").click()
+    expect(r.locator(".toast")).to_have_count(1)
+    r.wait_for_timeout(1200); r.goto(f"{URL}/#/configuracoes")
+    expect(r.locator(".toast:not(.saindo)")).to_have_count(0)
+    passo("notificação da tela anterior não persiste após trocar de tela")
+    r.goto(f"{URL}/#/doadores"); r.get_by_label("Buscar doadores").fill("Notificação Teste")
+    r.get_by_role("button", name="Ações para Notificação Teste").click()
+    r.get_by_role("menuitem", name="Excluir").click(); r.get_by_role("button", name="Excluir doador").click()
+    r.get_by_label("Buscar doadores").fill("")
+
+    # Fechar formulário com alterações pede confirmação
+    r.get_by_role("button", name="Novo doador").click()
+    r.locator("#form-doador [name=nome]").fill("Rascunho")
+    r.keyboard.press("Escape")
+    expect(r.get_by_role("button", name="Descartar")).to_be_visible()
+    r.get_by_role("button", name="Cancelar").last.click()
+    expect(r.locator("#form-doador [name=nome]")).to_have_value("Rascunho")
+    r.get_by_role("button", name="Fechar painel").click(); r.get_by_role("button", name="Descartar").click()
+    expect(r.locator("#form-doador")).to_have_count(0)
+    r.get_by_role("button", name="Novo doador").click(); r.keyboard.press("Escape")
+    expect(r.locator("#form-doador")).to_have_count(0)
+    passo("formulário com alterações pede confirmação ao fechar; sem alterações fecha direto")
+
+    # Sair do registro de doação com dados preenchidos pede confirmação (link e botão voltar)
+    r.goto(f"{URL}/#/doacoes/nova"); r.locator("[name=observacao]").fill("não perder")
+    r.evaluate("location.hash = '#/doadores'")
+    expect(r.get_by_role("button", name="Descartar")).to_be_visible()
+    r.get_by_role("button", name="Cancelar").last.click()
+    expect(r).to_have_url(re.compile(r"#/doacoes/nova$")); expect(r.locator("[name=observacao]")).to_have_value("não perder")
+    r.go_back(); r.get_by_role("button", name="Descartar").click()
+    expect(r).not_to_have_url(re.compile(r"#/doacoes/nova$"))
+    passo("registro com dados preenchidos pede confirmação antes de sair")
+
+    # Duplo clique e Enter não registram a mesma doação duas vezes
+    token = r.evaluate("localStorage.getItem('caminhos_token')")
+    contar = lambda: len(r.evaluate("async t => (await (await fetch('/api/doacoes', {headers: {Authorization: 'Bearer ' + t}})).json())", token))
+    antes = contar()
+    r.goto(f"{URL}/#/doacoes/nova"); r.locator("[name=id_doador]").select_option(label="Ricardo Nogueira")
+    r.get_by_label("Material 1", exact=True).select_option(index=1)
+    r.route("**/api/doacoes", lambda rota: (r.wait_for_timeout(0), rota.continue_()))
+    r.get_by_role("button", name="Registrar doação").last.dblclick(); r.keyboard.press("Enter")
+    expect(r.locator("dialog[open]")).to_contain_text("registrada")
+    r.unroute("**/api/doacoes")
+    assert contar() == antes + 1, "doação duplicada"
+    r.keyboard.press("Escape")
+    passo("duplo clique e Enter registram a doação uma única vez")
+
+    # Data padrão usa o dia local: 23h30 em Brasília continua sendo o mesmo dia (não o dia seguinte em UTC)
+    rel = b.new_context(locale="pt-BR", timezone_id="America/Sao_Paulo").new_page()
+    rel.clock.set_fixed_time("2026-12-05T02:30:00Z")
+    rel.goto(f"{URL}/#/login"); entrar(rel); rel.wait_for_url("**/#/painel")
+    rel.goto(f"{URL}/#/doacoes/nova")
+    expect(rel.locator("[name=data_doacao]")).to_have_value("2026-12-04")
+    rel.context.close()
+    passo("data padrão do registro respeita o fuso local (23h30 de 04/12 em Brasília)")
+
+    # Muitas doações: só uma página na tela, mesmos filtros nas duas visualizações e CSV com todas as filtradas
+    falsas = [{"id_doacao": 1000 + i, "data_doacao": f"2026-0{1 + i % 9}-1{i % 9}", "observacao": ["=1+1", "Campanha \"Natal\", com vírgula"][i] if i < 2 else None,
+               "doador": {"id_doador": 1, "nome": f"Doador Volume {i}"},
+               "itens": [{"id_item": 1, "nome": "Caderno 96 folhas", "unidade": "unidade", "categoria": "Material escolar", "quantidade": 2}]} for i in range(45)]
+    r.route("**/api/doacoes", lambda rota: rota.fulfill(json=falsas) if rota.request.method == "GET" else rota.continue_())
+    r.goto(f"{URL}/#/doacoes")
+    expect(r.locator("tbody tr")).to_have_count(20)
+    expect(r.locator(".paginacao")).to_contain_text("Mostrando 1–20 de 45 doações")
+    r.get_by_role("button", name="Próxima").click(); r.get_by_role("button", name="Próxima").click()
+    expect(r.locator("tbody tr")).to_have_count(5)
+    r.get_by_role("radio", name="Cartões").click()
+    expect(r.locator(".paginacao")).to_contain_text("Mostrando 41–45 de 45 doações")
+    r.get_by_role("radio", name="Lista").click()
+    with r.expect_download() as dl:
+        r.get_by_role("button", name="Exportar CSV").click()
+    texto = open(dl.value.path(), encoding="utf-8-sig").read()
+    linhas_csv = list(csv.reader(io.StringIO(texto), delimiter=";"))
+    assert len(linhas_csv) == 46, len(linhas_csv)
+    assert any(c.startswith("'=") for linha in linhas_csv for c in linha), "fórmula não neutralizada"
+    assert any('Campanha "Natal"' in c for linha in linhas_csv for c in linha), "aspas/vírgula perdidas"
+    r.unroute("**/api/doacoes")
+    passo("45 doações: 20 por página, mesma paginação em lista e cartões, CSV com as 45 e fórmulas neutralizadas")
+
+    # Falha de rede: mensagem clara e botão para tentar de novo
+    r.route("**/api/doacoes", lambda rota: rota.abort())
+    r.goto(f"{URL}/#/painel"); r.goto(f"{URL}/#/doacoes")
+    expect(r.get_by_text("Não foi possível carregar as doações")).to_be_visible()
+    r.unroute("**/api/doacoes")
+    r.get_by_role("button", name="Tentar novamente").click()
+    expect(r.locator("tbody tr").first).to_be_visible()
+    passo("falha de rede mostra erro com botão para tentar de novo")
+
+    # Várias abas: sair em uma encerra a outra; o tema também é sincronizado
+    outra = ctx.new_page(); outra.goto(f"{URL}/#/doadores"); outra.wait_for_timeout(500)
+    r.evaluate("localStorage.setItem('caminhos_preferencias', JSON.stringify({tema: 'escuro'}))")
+    expect(outra.locator("html")).to_have_attribute("data-tema", "escuro")
+    r.evaluate("localStorage.removeItem('caminhos_preferencias')")
+    r.goto(f"{URL}/#/painel"); r.get_by_role("button", name="Sair do sistema").click()
+    expect(outra.locator("#msg-login")).to_contain_text("outra aba")
+    passo("sair ou mudar o tema em uma aba vale para as outras abas")
+    outra.close(); r.close()
+
+    # 320 px e zoom de 200%: nenhuma tela com rolagem lateral
+    for largura, zoom in [(320, 1), (683, 2)]:
+        z = b.new_context(viewport={"width": largura, "height": 800}, device_scale_factor=zoom, locale="pt-BR").new_page()
+        z.goto(f"{URL}/#/login"); entrar(z); z.wait_for_url("**/#/painel")
+        for rota in ["painel", "doadores", "doacoes/nova", "doacoes", "configuracoes", "sobre", "ajuda", "termos", "privacidade", "cookies"]:
+            z.goto(f"{URL}/#/{rota}"); z.wait_for_timeout(400)
+            assert z.evaluate("document.documentElement.scrollWidth") <= largura, f"{rota} em {largura}px"
+        z.context.close()
+    passo("320 px e zoom de 200%: nenhuma tela com rolagem horizontal")
 
     assert not erros, erros
     passo("nenhum erro no console")
