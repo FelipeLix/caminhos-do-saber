@@ -40,15 +40,17 @@ Requisitos obrigatórios do PIE II:
 - **Validação** no navegador e de novo na API, com mensagens claras de sucesso e de erro.
 - **Proteção das rotas:** sem token válido, a API responde `401` a qualquer rota que não seja `/api/health` ou `/api/auth/login`.
 
-Recursos complementares (versão 2.0):
+Recursos complementares (versões 2.0 e 2.1):
 
 - **Painel** com indicadores calculados dos registros reais (doadores, doações, materiais, categoria mais doada), evolução dos últimos 6 meses (materiais ou doações), resumo do mês comparado ao anterior, últimas doações, materiais por categoria e principais doadores. Os gráficos têm a opção "Ver dados em tabela".
 - **Doadores:** tabela com busca, filtros (com/sem doações, sem e-mail), ordenação, paginação, menu de ações por linha, formulário em painel lateral e detalhes com o histórico de doações de cada doador.
 - **Registro de doação:** resumo ao vivo, bloqueio de material repetido na mesma doação e confirmação com atalhos para "Registrar outra" ou "Ver doação".
-- **Doações:** busca, filtro por período (inclusive datas personalizadas) e categoria, ordenação, visualização em lista ou cartões, detalhes de cada doação e **exportação CSV** (abre no Excel).
+- **Doações:** busca, filtro por período (inclusive datas personalizadas) e categoria, ordenação, visualização em lista ou cartões com 20 doações por página, detalhes de cada doação e **exportação CSV** de todas as doações filtradas (abre no Excel).
 - **Configurações:** perfil (somente leitura), preferências (tema claro, escuro ou automático; menu recolhido; visualização padrão), dados da sessão e privacidade (o que fica guardado no navegador e como apagar).
 - **Páginas institucionais:** Sobre o Instituto, Central de ajuda (perguntas frequentes com busca), Termos de uso, Política de privacidade e Cookies e armazenamento. Abrem com ou sem login.
-- **Interface:** menu lateral agrupado e recolhível (gaveta no celular), trilha de navegação, rodapé com versão, links legais e status da API e do banco; responsiva de 360 px a telas largas; navegação por teclado, foco visível, textos alternativos e respeito a "reduzir movimento".
+- **Proteção contra perda de dados (2.1):** o sistema pede confirmação antes de fechar um formulário alterado, sair do registro de doação preenchido ou fechar a aba; botões de envio não duplicam registros com duplo clique.
+- **Várias abas (2.1):** sair, entrar ou mudar o tema em uma aba vale para as outras.
+- **Interface:** menu lateral agrupado e recolhível (gaveta no celular), trilha de navegação, rodapé com versão, links legais e status da API e do banco; responsiva de 320 px a telas largas e com zoom de até 200%; navegação por teclado, foco visível, textos alternativos e respeito a "reduzir movimento".
 
 ## Pré-requisitos
 
@@ -99,7 +101,7 @@ npm run banco
 
 O comando executa `database/schema.sql` e depois `database/seed.sql`, e termina com a mensagem `Banco caminhos_do_saber pronto: 6 doadores e 5 doações de demonstração.`
 
-> **Atenção:** o `schema.sql` recria o banco do zero. Rodar de novo apaga o que foi cadastrado e volta aos dados de demonstração.
+> **Atenção:** o `schema.sql` recria o banco do zero. Se o banco `caminhos_do_saber` já existir, `npm run banco` **não apaga nada sozinho**: ele pede para digitar `sim` (ou, fora de um terminal interativo, para sem alterar nada). Para recriar sem pergunta, use `npm run banco:recriar`, que apaga o que foi cadastrado e volta aos dados de demonstração.
 
 **Alternativa manual:** abra `database/schema.sql` e depois `database/seed.sql`, nessa ordem, no phpMyAdmin (XAMPP → **Admin** → aba **Importar**), no MySQL Workbench, no HeidiSQL ou no DBeaver. No cliente de linha de comando (`mysql -u root -p`), use:
 
@@ -161,7 +163,9 @@ O arquivo `.env` não vai para o GitHub (está no `.gitignore`). Só o modelo `.
 | GET              | `/api/itens`        | sim    | Catálogo de materiais por categoria          |
 | GET, POST        | `/api/doacoes`      | sim    | Lista doações e registra doação com itens    |
 
-As rotas protegidas exigem o cabeçalho `Authorization: Bearer <token>`. Os erros seguem o formato `{ "erro": "mensagem" }`, com os códigos `400` (dados inválidos ou JSON malformado), `401` (sem token ou token inválido), `404` (não encontrado), `409` (conflito: e-mail repetido ou doador com doações), `413` (corpo maior que 20 KB), `429` (muitas tentativas de login) e `500` (erro interno).
+As rotas protegidas exigem o cabeçalho `Authorization: Bearer <token>`. Os erros seguem o formato `{ "erro": "mensagem" }`, com os códigos `400` (dados inválidos ou JSON malformado), `401` (sem token ou token inválido), `404` (não encontrado), `409` (conflito: e-mail repetido ou doador com doações), `413` (corpo maior que 20 KB), `429` (muitas tentativas de login), `500` (erro interno) e `503` (banco de dados indisponível).
+
+Limites aceitos pela API: identificadores numéricos positivos (`/api/doadores/1abc` responde `400`), até 50 materiais por doação, quantidade de 1 a 100.000 por material e data da doação entre 01/01/2000 e o dia de hoje (sem datas futuras). Campos não previstos no corpo da requisição são ignorados.
 
 O contrato completo está em [`openapi.yaml`](openapi.yaml), que pode ser aberto no Swagger Editor. Os testes manuais estão em [`api.http`](api.http) (extensão **REST Client** do VS Code).
 
@@ -169,7 +173,9 @@ O contrato completo está em [`openapi.yaml`](openapi.yaml), que pode ser aberto
 
 - Senhas guardadas apenas como hash **bcrypt**; o login responde a mesma mensagem para e-mail inexistente e senha errada.
 - Token **JWT HS256** com algoritmo fixado na verificação e validade de 8 horas. A API não inicia sem `JWT_SECRET` e avisa se ele tiver menos de 32 caracteres.
-- **Limite de tentativas:** 5 falhas de login para o mesmo e-mail e IP bloqueiam novas tentativas por 15 minutos (`429`). O controle fica na memória da API.
+- **Limite de tentativas:** 5 falhas de login para o mesmo e-mail e IP, ou 50 falhas de um mesmo IP com e-mails diferentes, bloqueiam novas tentativas por 15 minutos (`429`). O controle fica na memória da API, com registros vencidos removidos automaticamente.
+- **Validação de tipos e limites:** a API recusa textos no lugar de números, listas no lugar de textos, identificadores malformados e valores fora dos limites antes de chegar ao banco.
+- **Modo estrito do MySQL:** cada conexão usa `STRICT_TRANS_TABLES`. Assim, mesmo no XAMPP (que vem em modo não estrito), o banco recusa valores inválidos em vez de cortá-los ou convertê-los em silêncio.
 - Consultas **parametrizadas** (contra SQL injection) e transação no registro de doações.
 - Cabeçalhos de segurança em todas as respostas (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Cache-Control: no-store`), sem `X-Powered-By`, e corpo JSON limitado a 20 KB.
 - No frontend: **Content Security Policy** sem scripts de terceiros, dados exibidos como texto (contra XSS), exportação CSV protegida contra fórmulas maliciosas e nenhum rastreador, cookie ou serviço externo.
@@ -180,7 +186,11 @@ O contrato completo está em [`openapi.yaml`](openapi.yaml), que pode ser aberto
 - É um **protótipo acadêmico**: roda localmente, por HTTP, sem HTTPS, sem backup automático e sem servidor na internet.
 - Há um único perfil de acesso (voluntário). Não existem cadastro de voluntários, troca de senha nem recuperação de senha pela interface.
 - O token fica no `localStorage` do navegador. Em uma implantação real, o recomendado seria cookie `HttpOnly` com proteção CSRF.
-- O bloqueio de tentativas de login fica na memória e é zerado quando a API reinicia.
+- O bloqueio de tentativas de login fica na memória e é zerado quando a API reinicia. Vários computadores atrás do mesmo IP (uma mesma rede) somam falhas no limite por IP.
+- Os totais de materiais somam quantidades de unidades diferentes (unidade, kit, caixa, exemplar): uma caixa conta como 1. Eles indicam volume de registros, não contagem física de peças.
+- O campo de data usa o seletor nativo do navegador, que segue o idioma do navegador (em um navegador em inglês, aparece no formato mês/dia/ano). O valor gravado é sempre o mesmo.
+- Não há edição nem exclusão de doações pela interface: correções exigem acesso ao banco.
+- O projeto foi testado em Linux (Node.js 22, MariaDB 10.11 nos modos estrito e não estrito, Chrome). Os passos para Windows com XAMPP estão descritos, mas **não foram testados em um computador Windows**.
 - O Instituto é **conceitual** e todos os dados são fictícios. Os documentos legais descrevem o funcionamento do protótipo e não substituem uma análise jurídica; o projeto não declara conformidade integral com a LGPD.
 - **A conta de demonstração é apenas um recurso acadêmico.** Em uma implantação de produção, ela deve ser removida e substituída por contas reais com senhas fortes, e o `JWT_SECRET` deve ser trocado.
 
@@ -207,21 +217,22 @@ Para restaurar: `mysql -u root -p caminhos_do_saber < backup.sql` (no PowerShell
 
 ## Comandos úteis
 
-| Comando            | O que faz                                                |
-| ------------------ | -------------------------------------------------------- |
-| `npm run banco`    | Recria o banco e carrega os dados de demonstração        |
-| `npm run api`      | Inicia a API (reinicia sozinha ao salvar arquivos)       |
-| `npm run dev`      | Inicia o frontend com Vite+                              |
-| `npm test`         | Testes unitários das regras de validação (sem banco)     |
-| `npm run test:api` | Testes de integração da API (exigem banco e API rodando) |
-| `npm run check`    | Confere formatação, lint e tipos (`vp check`)            |
-| `npm run build`    | Gera a versão de produção do frontend na pasta `dist/`   |
+| Comando                 | O que faz                                                                                |
+| ----------------------- | ---------------------------------------------------------------------------------------- |
+| `npm run banco`         | Cria o banco com os dados de demonstração (pergunta antes de recriar um banco existente) |
+| `npm run banco:recriar` | Recria o banco sem perguntar (apaga o que foi cadastrado)                                |
+| `npm run api`           | Inicia a API (reinicia sozinha ao salvar arquivos)                                       |
+| `npm run dev`           | Inicia o frontend com Vite+                                                              |
+| `npm test`              | Testes unitários das regras de validação (sem banco)                                     |
+| `npm run test:api`      | Testes de integração da API (exigem banco e API rodando)                                 |
+| `npm run check`         | Confere formatação, lint e tipos (`vp check`)                                            |
+| `npm run build`         | Gera a versão de produção do frontend na pasta `dist/`                                   |
 
 ## Testes
 
-1. **Unitários** (`npm test`): 6 testes das regras de validação de doadores e doações. Não precisam de banco.
-2. **Integração da API** (`npm run test:api`): 15 testes com a API e o banco rodando, incluindo o roteiro da Aula 4 (login, `401` sem token, CRUD, `409`, doação com itens, transação desfeita em caso de erro, perfil, cabeçalhos de segurança, `413`/`400` e bloqueio `429`). Eles registram uma doação de teste: rode `npm run banco` depois.
-3. **Ponta a ponta** (opcional, `tests/e2e.py`): 30 verificações no navegador com Playwright (login, sessão expirada, CRUD de doadores, registro de doação, filtros, CSV, preferências, páginas públicas e menu no celular). Requer Python e `pip install playwright` seguido de `playwright install chromium`; com API e frontend rodando, execute `python tests/e2e.py` e depois `npm run banco`.
+1. **Unitários** (`npm test`): 14 testes das regras de validação (doadores, doações, limites, datas no fuso local, tipos inesperados) e do limite de tentativas de login. Não precisam de banco.
+2. **Integração da API** (`npm run test:api`): 20 testes com a API e o banco rodando, incluindo o roteiro da Aula 4 (login, `401` sem token, CRUD, `409`, doação com itens, transação desfeita em caso de erro, perfil, cabeçalhos de segurança, `413`/`400` e bloqueio `429`) e as regressões da versão 2.1 (identificador malformado, limites, campos inesperados, acentos e datas). Eles registram uma doação de teste: rode `npm run banco:recriar` depois.
+3. **Ponta a ponta** (opcional, `tests/e2e.py`): 39 verificações no navegador com Playwright (login, sessão expirada, CRUD de doadores, registro de doação, filtros, paginação, CSV, preferências, várias abas, confirmação antes de perder dados, fuso horário, falha de rede, 320 px e zoom de 200%). Requer Python e `pip install playwright` seguido de `playwright install chromium`; com API e frontend rodando e o banco recém-criado, execute `python tests/e2e.py` e depois `npm run banco:recriar`.
 
 ## Estrutura
 
@@ -234,7 +245,7 @@ server/            API Express
   db.js            conexão (pool) com o MySQL
   validacao.js     regras de validação dos dados recebidos
   routes/          doadores.js, itens.js, doacoes.js
-  criar-banco.js   script do "npm run banco"
+  criar-banco.js   script do "npm run banco" e "npm run banco:recriar"
   gerar-hash.js    gera hash bcrypt para senhas do seed
 src/               frontend
   main.js          rotas (endereço depois do #), proteção das páginas e sessão
@@ -251,6 +262,7 @@ src/               frontend
   estilos/         tokens.css, base.css, componentes.css, layout.css, paginas.css
 public/            favicon.svg e tema.js (aplica o tema antes da página aparecer)
 tests/             validacao.test.js, api.test.js e e2e.py
+CHANGELOG.md       mudanças de cada versão
 openapi.yaml       contrato da API
 api.http           testes manuais da API
 ```
@@ -265,6 +277,8 @@ api.http           testes manuais da API
 | `npm run banco`: "connect ECONNREFUSED"            | O MySQL está desligado: no XAMPP, clique em **Start** na linha MySQL              |
 | A API não inicia: "Defina JWT_SECRET"              | Preencha `JWT_SECRET` no `.env`                                                   |
 | A página mostra "Status da API: fora do ar"        | O terminal da API (`npm run api`) não está rodando                                |
-| Login sempre recusado                              | Rode `npm run banco` de novo para recriar o usuário de demonstração               |
+| Login sempre recusado                              | Rode `npm run banco:recriar` para recriar o usuário de demonstração               |
+| "Banco de dados indisponível"                      | O MySQL foi desligado: ligue-o de novo (a API reconecta sozinha)                  |
+| `npm run banco`: "Nada foi alterado"               | O banco já existe; use `npm run banco:recriar` se quiser mesmo recriá-lo          |
 | A porta 3000 ou a 5173 já está em uso              | Feche o outro programa ou troque `PORT` no `.env` (e o proxy em `vite.config.ts`) |
 | Login: "Muitas tentativas"                         | Aguarde 15 minutos ou reinicie a API (`Ctrl+C` e `npm run api`)                   |

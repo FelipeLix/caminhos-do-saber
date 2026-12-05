@@ -7,7 +7,7 @@ info:
     exigem o cabeçalho Authorization com um token JWT (HS256, validade padrão de 8 horas).
     Corpos JSON acima de 20 KB são recusados com 413. Todas as respostas trazem cabeçalhos
     de segurança (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Cache-Control: no-store).
-  version: 2.0.0
+  version: 2.1.0
 servers:
   - url: http://localhost:3000/api
     description: Desenvolvimento local
@@ -20,7 +20,7 @@ paths:
       security: []
       responses:
         "200": { description: "API e banco no ar" }
-        "500": { description: "API no ar, banco sem conexão" }
+        "503": { description: 'API no ar, banco sem conexão (status "indisponivel")' }
   /auth/login:
     post:
       summary: Confere e-mail e senha e devolve um token JWT
@@ -40,8 +40,9 @@ paths:
         "401": { description: "E-mail ou senha inválidos" }
         "429":
           description: >
-            Muitas tentativas sem sucesso: após 5 falhas para o mesmo e-mail e endereço IP,
-            novas tentativas ficam bloqueadas por 15 minutos
+            Muitas tentativas sem sucesso: após 5 falhas para o mesmo e-mail e endereço IP
+            (ou 50 falhas do mesmo IP com e-mails diferentes), novas tentativas ficam
+            bloqueadas por 15 minutos
   /auth/perfil:
     get:
       summary: Dados do voluntário autenticado e da sessão atual
@@ -81,7 +82,8 @@ paths:
       - name: id
         in: path
         required: true
-        schema: { type: integer, minimum: 1 }
+        description: Número inteiro positivo. Valores como "1abc" ou "0" respondem 400.
+        schema: { type: integer, minimum: 1, maximum: 2147483647 }
     get:
       summary: Busca um doador
       responses:
@@ -200,14 +202,19 @@ components:
       required: [id_doador, data_doacao, itens]
       properties:
         id_doador: { type: integer }
-        data_doacao: { type: string, format: date }
+        data_doacao:
+          type: string
+          format: date
+          description: Entre 2000-01-01 e a data de hoje (datas futuras respondem 400)
         observacao: { type: string, maxLength: 255, nullable: true }
         itens:
           type: array
           minItems: 1
+          maxItems: 50
+          description: Sem materiais repetidos. Campos além de id_item e quantidade são ignorados.
           items:
             type: object
             required: [id_item, quantidade]
             properties:
               id_item: { type: integer }
-              quantidade: { type: integer, minimum: 1 }
+              quantidade: { type: integer, minimum: 1, maximum: 100000 }

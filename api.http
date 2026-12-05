@@ -127,8 +127,45 @@ Content-Type: application/json
 
 ### Proteção contra tentativas repetidas: envie 6 vezes seguidas.
 ### Da 6ª em diante a resposta é 429 por 15 minutos (para este e-mail e IP).
+### O mesmo IP também é bloqueado após 50 falhas com e-mails diferentes.
 ### Reiniciar a API libera o bloqueio, que fica só na memória.
 POST http://localhost:3000/api/auth/login
 Content-Type: application/json
 
 { "email": "bloqueio@caminhosdosaber.org", "senha": "errada" }
+
+### --- Regressões da versão 2.1 ---
+
+### Identificador malformado: 400 (antes, no XAMPP, "1abc" virava 1 e alterava o doador 1)
+PUT http://localhost:3000/api/doadores/1abc
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "nome": "Não deve alterar ninguém" }
+
+### Quantidade acima do limite (100.000): 400
+POST http://localhost:3000/api/doacoes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "id_doador": 1, "data_doacao": "2026-12-04", "itens": [{ "id_item": 1, "quantidade": 99999999999 }] }
+
+### Data no futuro: 400
+POST http://localhost:3000/api/doacoes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "id_doador": 1, "data_doacao": "2099-01-01", "itens": [{ "id_item": 1, "quantidade": 1 }] }
+
+### Tipo inesperado (observação como objeto): 400, nunca 500
+POST http://localhost:3000/api/doacoes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "id_doador": 1, "data_doacao": "2026-12-04", "observacao": { "x": 1 }, "itens": [{ "id_item": 1, "quantidade": 1 }] }
+
+### Login com lista no lugar do texto: 400
+POST http://localhost:3000/api/auth/login
+Content-Type: application/json
+
+{ "email": ["voluntario@caminhosdosaber.org"], "senha": ["caminhos123"] }

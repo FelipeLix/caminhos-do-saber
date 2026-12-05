@@ -1,6 +1,6 @@
 {
   "name": "caminhos-do-saber",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +10,7 @@
     "api": "node --watch server/index.js",
     "check": "vp check",
     "banco": "node server/criar-banco.js",
+    "banco:recriar": "node server/criar-banco.js --confirmar",
     "test": "node --test tests/validacao.test.js",
     "test:api": "node --test tests/api.test.js"
   },
