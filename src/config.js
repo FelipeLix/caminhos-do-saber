@@ -1,5 +1,5 @@
 // Informações gerais da aplicação
-export const VERSAO = "2.1.0";
+export const VERSAO = "2.1.1";
 export const NOME = "Instituto Caminhos do Saber";
 
 // Data de atualização dos documentos legais (termos, privacidade, cookies)

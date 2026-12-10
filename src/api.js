@@ -120,7 +120,7 @@ export const listarItens = () => requisicao("GET", "/itens");
 export const listarDoacoes = () => requisicao("GET", "/doacoes");
 export const registrarDoacao = (doacao) => requisicao("POST", "/doacoes", doacao);
 
-// Saúde da API e do banco (pública). Responde 503 com { banco: "sem conexão" } se o banco cair.
+// Saúde da API e do banco (pública). Responde 500 com { banco: "sem conexão" } se o banco cair.
 export async function verificarSaude() {
   const resposta = await fetch("/api/health");
   const dados = await resposta.json().catch(() => null);

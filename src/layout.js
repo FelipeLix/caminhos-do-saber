@@ -54,6 +54,13 @@ function rodape() {
   return { elemento, status };
 }
 
+// "Status da API: ok (10/12/2026, 14:30:00) · banco: ok", como pede a Atividade 1
+export function textoStatus(saude) {
+  const hora = saude.timestamp ? ` (${new Date(saude.timestamp).toLocaleString("pt-BR")})` : "";
+  const banco = saude.banco === "ok" ? "banco: ok" : "banco indisponível";
+  return `Status da API: ${saude.status}${hora} · ${banco}`;
+}
+
 // Indicador discreto de saúde dos serviços, sem detalhes técnicos
 let intervaloStatus;
 async function atualizarStatus(status) {
@@ -62,9 +69,7 @@ async function atualizarStatus(status) {
     const saude = await verificarSaude();
     const ok = saude.banco === "ok";
     status.className = `status-servico ${ok ? "ok" : "erro"}`;
-    texto.textContent = ok
-      ? "Status da API: ok · banco: ok"
-      : "Status da API: ok · banco indisponível";
+    texto.textContent = textoStatus(saude);
   } catch {
     status.className = "status-servico erro";
     texto.textContent = "Status da API: indisponível";
