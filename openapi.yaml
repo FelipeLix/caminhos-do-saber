@@ -7,7 +7,7 @@ info:
     exigem o cabeçalho Authorization com um token JWT (HS256, validade padrão de 8 horas).
     Corpos JSON acima de 20 KB são recusados com 413. Todas as respostas trazem cabeçalhos
     de segurança (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Cache-Control: no-store).
-  version: 2.1.0
+  version: 2.1.1
 servers:
   - url: http://localhost:3000/api
     description: Desenvolvimento local
@@ -20,7 +20,7 @@ paths:
       security: []
       responses:
         "200": { description: "API e banco no ar" }
-        "503": { description: 'API no ar, banco sem conexão (status "indisponivel")' }
+        "500": { description: 'API no ar, banco sem conexão (banco: "sem conexão")' }
   /auth/login:
     post:
       summary: Confere e-mail e senha e devolve um token JWT

@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 2.1.1 (10/12/2026): conformidade com os materiais das aulas
+
+Correções para seguir à risca os materiais do PIE II. Nenhuma funcionalidade nova.
+
+- **Status da API com data e hora na página inicial (Atividade 1).** A tela de entrada, que é a primeira página em `http://localhost:5173`, volta a mostrar `Status da API: ok (data e hora)`, como na versão entregue na Atividade 1. O rodapé do sistema também passou a mostrar a data e a hora.
+- **Código 500 com o banco fora do ar (Aula 2).** A versão 2.1.0 respondia `503`; a tabela de códigos da Aula 2 e o código de referência usam `500`. A mensagem "Banco de dados indisponível" foi mantida.
+- **Documentação acadêmica.** Nova pasta `docs/academico/` com a matriz de conformidade e as capturas de comprovação, incluindo o teste 2 da Aula 4 (`POST /api/doadores` sem token → `401`).
+
 ## 2.1.0 (04/12/2026): auditoria final
 
 Revisão de estabilidade, integridade dos dados, segurança e acessibilidade. Nenhuma funcionalidade foi removida e a stack é a mesma.
@@ -25,7 +33,7 @@ Revisão de estabilidade, integridade dos dados, segurança e acessibilidade. Ne
 - O aviso redundante ao registrar uma doação foi removido (a janela de confirmação já informa).
 - Sair em uma aba encerra a sessão nas outras; entrar ou mudar o tema também é sincronizado.
 - Falhas ao carregar dados mostram o motivo e o botão **Tentar novamente**.
-- Com o banco desligado, a API responde `503` com a mensagem "Banco de dados indisponível" (antes: `500` genérico, e `/api/health` respondia `status: "ok"` com código 500).
+- Com o banco desligado, a API responde com a mensagem "Banco de dados indisponível" (antes: "Erro interno" genérico).
 - A verificação de status no rodapé não roda com a aba em segundo plano.
 - O painel explica que os totais somam unidades diferentes (uma caixa conta como 1).
 

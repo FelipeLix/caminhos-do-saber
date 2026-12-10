@@ -52,6 +52,10 @@ Recursos complementares (versões 2.0 e 2.1):
 - **Várias abas (2.1):** sair, entrar ou mudar o tema em uma aba vale para as outras.
 - **Interface:** menu lateral agrupado e recolhível (gaveta no celular), trilha de navegação, rodapé com versão, links legais e status da API e do banco; responsiva de 320 px a telas largas e com zoom de até 200%; navegação por teclado, foco visível, textos alternativos e respeito a "reduzir movimento".
 
+## Documentação acadêmica
+
+As comprovações dos requisitos do PIE II (Atividade 1, Atividade 2 e Relatório Final), com a matriz de conformidade, capturas e saídas dos testes, estão em [`docs/academico/`](docs/academico/README.md).
+
 ## Pré-requisitos
 
 1. **Node.js 22.18 ou mais recente** (recomendado: versão LTS em <https://nodejs.org>). Para conferir, rode `node -v`.
@@ -116,6 +120,8 @@ SOURCE database/schema.sql;
 SOURCE database/seed.sql;
 ```
 
+O `schema.sql` pode ser executado quantas vezes for preciso: ele começa com `DROP DATABASE IF EXISTS` e recria o banco do zero, sem erros na segunda execução. A pergunta de confirmação existe só no `npm run banco`, para ninguém apagar dados por engano.
+
 ### 4. Iniciar a API e o frontend (dois terminais)
 
 Terminal 1, a API em <http://localhost:3000>:
@@ -169,7 +175,7 @@ O arquivo `.env` não vai para o GitHub (está no `.gitignore`). Só o modelo `.
 | GET              | `/api/itens`        | sim    | Catálogo de materiais por categoria          |
 | GET, POST        | `/api/doacoes`      | sim    | Lista doações e registra doação com itens    |
 
-As rotas protegidas exigem o cabeçalho `Authorization: Bearer <token>`. Os erros seguem o formato `{ "erro": "mensagem" }`, com os códigos `400` (dados inválidos ou JSON malformado), `401` (sem token ou token inválido), `404` (não encontrado), `409` (conflito: e-mail repetido ou doador com doações), `413` (corpo maior que 20 KB), `429` (muitas tentativas de login), `500` (erro interno) e `503` (banco de dados indisponível).
+As rotas protegidas exigem o cabeçalho `Authorization: Bearer <token>`. Os erros seguem o formato `{ "erro": "mensagem" }`, com os códigos `400` (dados inválidos ou JSON malformado), `401` (sem token ou token inválido), `404` (não encontrado), `409` (conflito: e-mail repetido ou doador com doações), `413` (corpo maior que 20 KB), `429` (muitas tentativas de login), `500` (erro interno ou banco de dados indisponível, com a mensagem "Banco de dados indisponível").
 
 Limites aceitos pela API: identificadores numéricos positivos (`/api/doadores/1abc` responde `400`), até 50 materiais por doação, quantidade de 1 a 100.000 por material e data da doação entre 01/01/2000 e o dia de hoje (sem datas futuras). Campos não previstos no corpo da requisição são ignorados.
 
@@ -238,7 +244,7 @@ Para restaurar: `mysql -u root -p caminhos_do_saber < backup.sql` (no PowerShell
 
 1. **Unitários** (`npm test`): 14 testes das regras de validação (doadores, doações, limites, datas no fuso local, tipos inesperados) e do limite de tentativas de login. Não precisam de banco.
 2. **Integração da API** (`npm run test:api`): 20 testes com a API e o banco rodando, incluindo o roteiro da Aula 4 (login, `401` sem token, CRUD, `409`, doação com itens, transação desfeita em caso de erro, perfil, cabeçalhos de segurança, `413`/`400` e bloqueio `429`) e as regressões da versão 2.1 (identificador malformado, limites, campos inesperados, acentos e datas). Eles registram uma doação de teste: rode `npm run banco:recriar` depois.
-3. **Ponta a ponta** (opcional, `tests/e2e.py`): 39 verificações no navegador com Playwright (login, sessão expirada, CRUD de doadores, registro de doação, filtros, paginação, CSV, preferências, várias abas, confirmação antes de perder dados, fuso horário, falha de rede, 320 px e zoom de 200%). Requer Python e `pip install playwright` seguido de `playwright install chromium`; com API e frontend rodando e o banco recém-criado, execute `python tests/e2e.py` e depois `npm run banco:recriar`.
+3. **Ponta a ponta** (opcional, `tests/e2e.py`): 40 verificações no navegador com Playwright (login, sessão expirada, CRUD de doadores, registro de doação, filtros, paginação, CSV, preferências, várias abas, confirmação antes de perder dados, fuso horário, falha de rede, 320 px e zoom de 200%). Requer Python e `pip install playwright` seguido de `playwright install chromium`; com API e frontend rodando e o banco recém-criado, execute `python tests/e2e.py` e depois `npm run banco:recriar`.
 
 ## Estrutura
 
