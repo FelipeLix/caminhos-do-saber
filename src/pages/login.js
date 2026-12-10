@@ -1,7 +1,8 @@
-import { entrar } from "../api.js";
+import { entrar, verificarSaude } from "../api.js";
 import { VERSAO } from "../config.js";
 import { icone, marcaCompleta } from "../icones.js";
 import { alerta } from "../ui.js";
+import { textoStatus } from "../layout.js";
 
 const DEMO = { email: "voluntario@caminhosdosaber.org", senha: "caminhos123" };
 
@@ -74,10 +75,26 @@ export function telaLogin(raiz, { aviso, aoEntrar }) {
             <a href="#/ajuda">Ajuda</a>
           </nav>
           <span>Versão ${VERSAO}</span>
+          <span class="status-servico" role="status" id="status-login">
+            <span class="status-ponto" aria-hidden="true"></span>
+            <span class="status-texto">Verificando a API...</span>
+          </span>
         </footer>
       </section>
     </div>
   `;
+
+  // Status da API com data e hora já na página inicial (Atividade 1)
+  const statusLogin = raiz.querySelector("#status-login");
+  verificarSaude()
+    .then((saude) => {
+      statusLogin.classList.add(saude.banco === "ok" ? "ok" : "erro");
+      statusLogin.querySelector(".status-texto").textContent = textoStatus(saude);
+    })
+    .catch(() => {
+      statusLogin.classList.add("erro");
+      statusLogin.querySelector(".status-texto").textContent = "Status da API: indisponível";
+    });
 
   const form = raiz.querySelector("#form-login");
   const email = form.elements.email;
