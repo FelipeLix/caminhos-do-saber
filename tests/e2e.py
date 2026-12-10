@@ -32,6 +32,9 @@ with sync_playwright() as p:
     pg.goto(f"{URL}/#/doacoes")
     expect(pg.locator("#form-login")).to_be_visible()
     passo("rota protegida redireciona para o login")
+    # Atividade 1: a página inicial mostra "Status da API: ok" com data e hora
+    expect(pg.locator("#status-login")).to_contain_text(re.compile(r"Status da API: ok \(\d{2}/\d{2}/\d{4}, \d{2}:\d{2}:\d{2}\) · banco: ok"))
+    passo("página inicial mostra Status da API: ok com data e hora")
     pg.fill("#login-email", "voluntario@caminhosdosaber.org"); pg.fill("#login-senha", "errada"); pg.click("#entrar")
     expect(pg.locator("#msg-login")).to_contain_text("inválid")
     passo("senha incorreta mostra erro")
