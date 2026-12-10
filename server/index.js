@@ -27,10 +27,10 @@ app.get("/api/health", async (req, res) => {
     await db.execute("SELECT 1");
     res.json({ status: "ok", banco: "ok", timestamp: new Date().toISOString() });
   } catch {
-    // A API responde, mas sem banco não consegue atender: 503 (serviço indisponível)
+    // Banco fora do ar: 500, como na tabela de códigos da Aula 2 e no código de referência
     res
-      .status(503)
-      .json({ status: "indisponivel", banco: "sem conexão", timestamp: new Date().toISOString() });
+      .status(500)
+      .json({ status: "ok", banco: "sem conexão", timestamp: new Date().toISOString() });
   }
 });
 app.use("/api/auth", auth);
@@ -68,7 +68,7 @@ app.use((erro, req, res, _next) => {
   console.error(`[erro] ${req.method} ${req.originalUrl}: ${erro.code ?? ""} ${erro.message}`);
   if (ERROS_CONEXAO_BANCO.has(erro.code)) {
     return res
-      .status(503)
+      .status(500)
       .json({ erro: "Banco de dados indisponível. Verifique se o MySQL está em execução." });
   }
   res.status(500).json({ erro: "Erro interno do servidor" });
